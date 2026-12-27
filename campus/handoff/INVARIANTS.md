@@ -55,3 +55,14 @@ Free limits, checked 27 December 2026:
 | 18 | The page may load code only from its own address | Done |
 | 19 | Tripwires go in with the first table, before the first real account | Not started: no database yet |
 | 20 | This repository is public: never write here what or where a tripwire is | Standing rule |
+
+## Bienvenue: opportunities and services
+
+| # | Rule | Status |
+|---|---|---|
+| 21 | The name Bienvenue stays; it will become its own app | Standing rule |
+| 22 | `src/bienvenue/` and `public/data/bienvenue/` import nothing from the rest of the campus app | Done |
+| 23 | Every listing is real, with a link to the organiser and a source | Done: `scripts/check_opportunities.py`, weekly |
+| 24 | Closed listings leave the list by themselves; a student's record of them stays | Done |
+| 25 | Services come from the map; none is invented or paid for | Done |
+| 26 | No money is taken or held | Standing rule until protected payment is agreed |

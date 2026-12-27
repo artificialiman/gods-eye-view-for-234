@@ -17,6 +17,7 @@ Nigerian university campuses in 3D. The front page is the campus world; the map 
 | Signup | Course of study, kept on the device |
 | Speed test | `public/probe.bin`, 100 KB, on opening, every 10 minutes, on a network change, or when pressed |
 | Speed bands | Slow under 1 Mbps, fair under 5, good from 5 |
+| Bienvenue | `src/bienvenue/`; listings in `public/data/bienvenue/opportunities.json` |
 | Rules | `handoff/INVARIANTS.md` |
 
 ## Run

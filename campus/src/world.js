@@ -544,15 +544,15 @@ export function createWorld(data, { touch, renderer }) {
 
   const places = [];
   const seen = new Set();
-  const add = (name, kind, x, y, height, building = -1) => {
+  const add = (name, kind, x, y, height, building = -1, type = '') => {
     const key = `${name}|${Math.round(x / 40)},${Math.round(y / 40)}`;
     if (!name || seen.has(key)) return;
     seen.add(key);
     const door = doors.get(building);
-    places.push({ name, kind, x, y, height, building, door, size: buildings[building]?.size ?? 0 });
+    places.push({ name, kind, type, x, y, height, building, door, size: buildings[building]?.size ?? 0 });
   };
   buildings.forEach((b, i) => add(b.name, kindOf(b.name), ...b.middle, b.height + 2, i));
-  for (const [name, type, x, y] of data.places) add(titled(name), kindOf(`${name} ${type}`), x / 10, y / 10, 4.5);
+  for (const [name, type, x, y] of data.places) add(titled(name), kindOf(`${name} ${type}`), x / 10, y / 10, 4.5, -1, type);
   for (const [kind, name, flat] of data.areas) if (kind === 'pitch' && name) add(name, 'Sport', ...centre(pairs(flat)), 4);
 
   /** Nearest free standing spot to a point. */

@@ -13,6 +13,7 @@ import { homeOf, structure } from './structure.js';
 import { createWalker } from './walker.js';
 import { createCamera } from './camera.js';
 import { snaps } from './snaps.js';
+import { createTimeline } from './timeline.js';
 import { COURSES, LAYERS, layerFor, profile } from './profile.js';
 import { say, watchNetwork } from './network.js';
 
@@ -82,7 +83,7 @@ function draw(scene, camera, glow) {
 
 let map, walker, sections = [], hall = null, near = null, outside = null, institutions = [], service = '';
 let world = null, current = null, campuses = [], lens = '';
-let mode = 'loading', layer = '3d', camera = null;
+let mode = 'loading', layer = '3d', camera = null, timeline = null;
 
 function setMode(next) {
   mode = next;
@@ -245,7 +246,7 @@ function join(campus) {
   const opens = layerFor(known);
   const form = make('form', { className: 'join', onsubmit: (event) => {
     event.preventDefault();
-    profile.set({ campus: campus.id, course: course.value.trim(), opens: new FormData(form).get('opens') });
+    profile.set({ ...known, campus: campus.id, course: course.value.trim(), opens: new FormData(form).get('opens') });
     enter(campus);
   } },
     make('label', { className: 'ask' }, 'Course of study', course),
@@ -268,7 +269,7 @@ function setLayer(next) {
   document.body.dataset.layer = next;
   for (const button of $('layers').children) button.setAttribute('aria-pressed', String(button.value === next));
   if (next === 'camera') { listSnapPlaces(); camera.start(); } else camera.stop();
-  if (next === 'timeline' && current) drawTimeline();
+  if (next === 'timeline' && current) timeline.draw();
 }
 function listSnapPlaces() {
   const from = at();
@@ -279,47 +280,9 @@ function listSnapPlaces() {
 async function keepSnap(blob) {
   const place = world.places[$('snap-place').value || -1];
   await snaps.add({ campus: current.id, time: Date.now(), place: place?.name ?? '', x: place?.x, y: place?.y, blob });
+  timeline.open('snapshots');
   setLayer('timeline');
 }
-const when = new Intl.DateTimeFormat('en-NG', { timeZone: 'Africa/Lagos', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-let shown = [], drawing = 0;
-async function drawTimeline() {
-  const turn = ++drawing, campus = current, me = profile.get();
-  let kept = [], failed = false;
-  try { kept = await snaps.of(campus.id); } catch { failed = true; }
-  if (turn !== drawing || current !== campus) return;
-  shown.forEach((url) => URL.revokeObjectURL(url));
-  shown = [];
-  const mine = me?.campus === campus.id ? me : null;
-  const moments = kept.map((snap) => {
-    const url = URL.createObjectURL(snap.blob);
-    shown.push(url);
-    const place = world.places.find((p) => p.name === snap.place && p.x === snap.x && p.y === snap.y) ?? world.places.find((p) => p.name === snap.place);
-    return make('article', { className: 'moment' },
-      make('img', { src: url, alt: snap.place ? `Snapshot at ${snap.place}` : 'Snapshot' }),
-      make('div', {}, make('h3', { textContent: snap.place || campus.label }), make('time', { textContent: when.format(snap.time) })),
-      make('div', { className: 'does' },
-        place && renderer ? make('button', { type: 'button', className: 'act', onclick: () => { goTo(place); setLayer('3d'); } }, 'See in 3D', icon('go')) : null,
-        make('button', { type: 'button', className: 'act', onclick: async () => { await snaps.remove(snap.id); drawTimeline(); } }, 'Delete')));
-  });
-  const far = (i) => Math.hypot((i.lon - campus.lon) * 109.9, (i.lat - campus.lat) * 110.57);
-  const offers = ['scholarship', 'loan', 'startup', 'agency'].flatMap((group) => {
-    const rows = institutions.filter((i) => i.group === group).sort((a, b) => far(a) - far(b)).slice(0, 4);
-    return rows.length ? [make('h3', { textContent: SERVICES[group].name }), make('ul', { className: 'list' }, ...rows.map((i) => make('li', {},
-      make('a', { href: `https://www.openstreetmap.org/?mlat=${i.lat}&mlon=${i.lon}#map=18/${i.lat}/${i.lon}`, target: '_blank', rel: 'noopener' },
-        make('span', { textContent: i.name }), make('em', { textContent: `${Math.round(far(i))} km` }), make('small', { textContent: i.state })))))] : [];
-  });
-  fill($('timeline'),
-    make('header', {}, make('div', {}, make('h1', { textContent: campus.name }),
-      make('p', { textContent: mine ? [mine.course, homeOf(mine.course, world.places)?.name].filter(Boolean).join(' · ') : '' })),
-      make('button', { type: 'button', className: 'act', onclick: () => { const was = current; showMap(was); join(was); } }, mine ? 'Edit' : me ? 'Make this my campus' : 'Add your course')),
-    make('section', {}, make('h2', { textContent: 'Snapshots' }),
-      failed ? make('p', { className: 'note', textContent: 'This browser blocks storage, so snapshots cannot be kept.' })
-        : make('p', { className: 'note', textContent: moments.length ? 'Kept on this device only.' : 'None yet. Snapshots you keep stay on this device.' }),
-      ...moments),
-    make('section', {}, make('h2', { textContent: 'Opportunities, nearest first' }), ...offers));
-}
-
 // ---- Network ----------------------------------------------------------
 let noticeEnds;
 function notice(text, band) {
@@ -543,6 +506,12 @@ async function start() {
   map = createMap(directory);
   walker = createWalker($('stick'));
   camera = createCamera({ $, status: notice, keep: keepSnap });
+  timeline = createTimeline({
+    node: $('timeline'), make, fill, icon, notice,
+    here: () => ({ campus: current, places: world?.places ?? [], institutions, campuses }),
+    edit: () => { const was = current; showMap(was); join(was); },
+    visit: renderer && ((place) => { goTo(place); setLayer('3d'); }),
+  });
   for (const button of $('layers').children) button.addEventListener('click', () => { if (button.value !== layer) setLayer(button.value); });
   mapLabels = mapItems();
   for (const [key, owner] of Object.entries(OWNERS)) {
