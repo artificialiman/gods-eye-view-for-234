@@ -1,0 +1,43 @@
+name: Campus worlds
+
+# Builds campus/public/data/worlds from OpenStreetMap and commits it, so the
+# site serves every campus as a file in the repo.
+on:
+  workflow_dispatch:
+    inputs:
+      arguments:
+        description: Blank for missing campuses, --all, or Wikidata ids
+        default: ''
+  push:
+    branches: [cooperate-campus-ng]
+    paths:
+      - campus/scripts/**
+      - .github/workflows/campus-worlds.yml
+
+permissions:
+  contents: write
+
+concurrency: campus-worlds
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        env:
+          ARGUMENTS: ${{ inputs.arguments }}
+        run: |
+          python3 campus/scripts/build_directory.py
+          python3 campus/scripts/build_worlds.py $ARGUMENTS
+      - name: Commit
+        if: always()
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add campus/public/data
+          git diff --cached --quiet && exit 0
+          git commit -m "Campus worlds from OpenStreetMap"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push
