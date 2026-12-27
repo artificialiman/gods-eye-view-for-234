@@ -33,7 +33,13 @@ const icon = (name) => {
 const dot = (owner) => { const node = make('span', { className: 'dot' }); node.style.setProperty('--c', OWNERS[owner].color); return node; };
 const status = (text = '') => { $('status').textContent = text; };
 
-const renderer = new THREE.WebGLRenderer({ canvas: $('stage'), antialias: !touch, powerPreference: 'high-performance' });
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas: $('stage'), antialias: !touch, powerPreference: 'high-performance' });
+} catch (error) {
+  status('This browser cannot draw 3D. Turn on hardware acceleration, or open the page in another browser.');
+  throw error;
+}
 renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.5 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = !touch;
