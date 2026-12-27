@@ -39,7 +39,7 @@ Free limits, checked 27 December 2026:
 
 | # | Rule | Status |
 |---|---|---|
-| 10 | Signup asks for Google and course of study, nothing else | Partial: course only; Google comes last, with the shared Supabase |
+| 10 | Signup asks for Google and course of study, nothing else | Partial: course only. Google is written but switched off; steps in `supabase/README.md` |
 | 11 | Campus comes from the map; faculty comes from the course (`homeOf`), or stays blank if the map does not name it | Done |
 | 12 | A returning student goes straight to their own university, at its main gate | Done |
 | 13 | 3D is the default layer; the student can open on Timeline or Camera | Done |

@@ -13,6 +13,7 @@ import { homeOf, structure } from './structure.js';
 import { createWalker } from './walker.js';
 import { createCamera } from './camera.js';
 import { snaps } from './snaps.js';
+import { account } from './account.js';
 import { createTimeline } from './timeline.js';
 import { COURSES, LAYERS, layerFor, profile } from './profile.js';
 import { say, watchNetwork } from './network.js';
@@ -250,16 +251,20 @@ function join(campus) {
   const course = make('input', { name: 'course', autocomplete: 'off', maxLength: 90, required: true, value: known?.course ?? '' });
   course.setAttribute('list', 'courses');
   const opens = layerFor(known);
-  const form = make('form', { className: 'join', onsubmit: (event) => {
+  const form = make('form', { className: 'join', onsubmit: async (event) => {
     event.preventDefault();
     profile.set({ ...known, campus: campus.id, course: course.value.trim(), opens: new FormData(form).get('opens') });
+    if (event.submitter?.value === 'google') {
+      try { await account.signIn(); return; } catch { notice('Google sign-in did not open. You can sign in later.', 'off'); }
+    }
     enter(campus);
   } },
     make('label', { className: 'ask' }, 'Course of study', course),
     make('datalist', { id: 'courses' }, ...COURSES.map((name) => new Option(name, name))),
     make('fieldset', {}, make('legend', { textContent: 'Open on' }), ...Object.entries(LAYERS).map(([key, name]) => make('label', {},
       make('input', { type: 'radio', name: 'opens', value: key, checked: key === opens }), name))),
-    make('button', { className: 'enter' }, 'Enter campus', icon('go')));
+    account.on && !account.known ? make('button', { className: 'enter', value: 'google' }, 'Continue with Google', icon('go')) : null,
+    make('button', { className: account.on && !account.known ? 'act' : 'enter' }, account.on && !account.known ? 'Enter without an account' : 'Enter campus', icon('go')));
   document.body.classList.add('picked');
   $('card').hidden = false;
   fill($('card'),
@@ -326,6 +331,7 @@ async function enter(campus, at) {
   const mine = profile.get()?.campus === campus.id ? profile.get() : null;
   results = resultsAt(campus.id, book);
   finds = createFinds({ campus, world, halls: world.places.filter((p) => isHall(p) && reachable(p)), rows: hiddenAt(campus.id, book), results, found: found.at(campus.id) });
+  if (mine) account.save({ ...mine, faculty: homeOf(mine.course, world.places)?.name }).catch(() => notice('Your account was not updated. The campus still works.', 'fair'));
   tour = createTour({ campus, world, finds, home: mine && homeOf(mine.course, world.places) });
   setMode('world');
   walker.enter(world, at);
