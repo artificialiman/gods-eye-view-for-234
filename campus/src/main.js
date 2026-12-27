@@ -46,6 +46,18 @@ function draw(scene, camera, glow) {
   if (!composer) { renderer.render(scene, camera); return; }
   if (!passes) {
     passes = { render: new RenderPass(scene, camera), shade: new GTAOPass(scene, camera, innerWidth, innerHeight), bloom: new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0, 0.5, 0.85) };
+    // Sky, clouds and stars are not surfaces: leave them out of contact shading.
+    const hide = passes.shade.overrideVisibility ?? passes.shade._overrideVisibility;
+    const key = passes.shade.overrideVisibility ? 'overrideVisibility' : '_overrideVisibility';
+    const back = key.replace('override', 'restore');
+    const show = passes.shade[back];
+    let hidden = [];
+    passes.shade[key] = function () {
+      hide.call(this);
+      hidden = [];
+      this.scene.traverse((o) => { if (o.userData.far && o.visible) { o.visible = false; hidden.push(o); } });
+    };
+    passes.shade[back] = function () { show.call(this); for (const o of hidden) o.visible = true; };
     passes.shade.updateGtaoMaterial({ radius: 0.9, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 12 });
     for (const pass of [passes.render, passes.shade, passes.bloom, new OutputPass()]) composer.addPass(pass);
     composer.setPixelRatio(renderer.getPixelRatio());
@@ -120,7 +132,7 @@ function mapItems() {
       position: position.clone().setY(position.y + 2.3),
       draw() {
         const node = make('div', { className: `banner${campus === map.picked ? ' on' : ''}` },
-          make('b', { textContent: campus.summary?.buildings ?? '–' }), campus.label);
+          make('b', { textContent: campus.summary?.buildings > 4 ? campus.summary.buildings : '' }), campus.label);
         node.style.setProperty('--c', OWNERS[campus.owner].color);
         return node;
       },
@@ -129,7 +141,7 @@ function mapItems() {
 let mapLabels = [];
 const placeItems = () => world.places
   .map((place) => ({ place, d: Math.hypot(place.x - walker.x, place.y - walker.y) }))
-  .filter(({ d }) => d < 170)
+  .filter(({ d, place }) => d < 190 && d > (place.door ? 34 : 6))
   .sort((a, b) => a.d - b.d)
   .slice(0, 14)
   .map(({ place }) => ({
@@ -265,9 +277,9 @@ function drawPlaces() {
     const found = rows.filter(({ place }) => words.every((w) => plain(`${place.name} ${place.unit ?? ''} ${title}`).includes(w)));
     if (!found.length) continue;
     nodes.push(make('li', { className: 'head', textContent: title }));
-    for (const { place, depth } of found) {
+    for (const { place, depth, label } of found) {
       const button = make('button', { type: 'button', onclick: () => { goTo(place); if (innerWidth < 760) $('places').hidden = true; } },
-        make('span'), make('span', { textContent: place.name }), make('em', { textContent: `${Math.round(Math.hypot(place.x - at().x, place.y - at().y))} m` }));
+        make('span'), make('span', { textContent: label && !words.length ? label : place.name }), make('em', { textContent: `${Math.round(Math.hypot(place.x - at().x, place.y - at().y))} m` }));
       const item = make('li', {}, button);
       item.style.setProperty('--depth', words.length ? 0 : depth);
       nodes.push(item);
@@ -421,7 +433,7 @@ async function start() {
   $('place-search').addEventListener('input', drawPlaces);
   $('open-places').addEventListener('click', () => { $('places').hidden = !$('places').hidden; if (!$('places').hidden) drawPlaces(); });
   $('reset').addEventListener('click', () => { const was = current; saved.set(null); showMap(was); });
-  $('title').addEventListener('click', () => { if (mode === 'world') { leaveHall(); walker.place(...world.start, 0); } else pick(null); });
+  $('title').addEventListener('click', () => { if (mode === 'world') { leaveHall(); walker.place(...world.start); } else pick(null); });
   addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
     if (mode === 'world') $('places').hidden = true;

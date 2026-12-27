@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { kindOf } from './data.js';
 
 /** One campus in 3D. x is east, z is south, 1 unit = 1 metre. */
@@ -44,7 +43,7 @@ class Mesher {
   flat(ring, height) {
     const contour = ring.map(([x, y]) => new THREE.Vector2(x, y));
     for (const face of THREE.ShapeUtils.triangulateShape(contour, []))
-      for (const i of face) this.vertex(ring[i][0], height, ring[i][1], ring[i][0] / 8, ring[i][1] / 8);
+      for (const i of face) this.vertex(ring[i][0], height, ring[i][1], ring[i][0] / 5, ring[i][1] / 5);
   }
   ribbon(line, width, height) {
     const side = line.map((p, i) => {
@@ -56,7 +55,7 @@ class Mesher {
       const [p, q, s, t] = [line[i], line[i + 1], side[i], side[i + 1]];
       const l0 = [p[0] + s[0], p[1] + s[1]], r0 = [p[0] - s[0], p[1] - s[1]];
       const l1 = [q[0] + t[0], q[1] + t[1]], r1 = [q[0] - t[0], q[1] - t[1]];
-      for (const c of [r0, r1, l1, r0, l1, l0]) this.vertex(c[0], height, c[1], c[0] / 8, c[1] / 8);
+      for (const c of [r0, r1, l1, r0, l1, l0]) this.vertex(c[0], height, c[1], c[0] / 3, c[1] / 3);
     }
   }
   /** A box along a wall: centred on (x, y), standing out along the normal; `whole` centres it both ways. */
@@ -159,9 +158,36 @@ const grain = (low, high) => paint(128, (pen, s) => {
   for (let i = 0; i < 1500; i++) {
     const v = Math.round((low + random() * (high - low)) * 255);
     pen.fillStyle = `rgb(${v},${v},${v})`;
-    pen.fillRect(random() * s, random() * s, 1 + random() * 3, 1 + random() * 3);
+    pen.fillRect(random() * s, random() * s, 1 + random() * 2, 1 + random() * 2);
   }
 });
+
+// Grass with worn laterite showing through.
+const turf = () => {
+  const texture = paint(1024, (pen, s) => {
+    const random = seeded(23);
+    pen.fillStyle = '#83914c'; pen.fillRect(0, 0, s, s);
+    for (let i = 0; i < 90; i++) {
+      const x = random() * s, y = random() * s, d = 40 + random() * 150;
+      const tone = ['108 128 58', '150 156 88', '122 140 66', '176 132 86'][Math.floor(random() * 4)];
+      for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) {
+        const g = pen.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, d);
+        g.addColorStop(0, `rgb(${tone} / 0.5)`); g.addColorStop(1, `rgb(${tone} / 0)`);
+        pen.fillStyle = g; pen.fillRect(x + ox - d, y + oy - d, d * 2, d * 2);
+      }
+    }
+    for (let i = 0; i < 26000; i++) {
+      const v = random();
+      pen.fillStyle = v < 0.5 ? `rgb(70 88 34 / ${0.1 + v * 0.3})` : `rgb(196 200 128 / ${(v - 0.5) * 0.4})`;
+      pen.fillRect(random() * s, random() * s, 1, 1 + random() * 4);
+    }
+  });
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 16;
+  return texture;
+};
+// Names typed all in small letters on the map read as names here.
+const titled = (name) => (name && (name === name.toLowerCase() || (name.length > 12 && name === name.toUpperCase())) ? name.toLowerCase().replace(/(^|[\s(])([a-z])/g, (_, gap, letter) => gap + letter.toUpperCase()).replace(/ (Of|And|For|The|In) /g, (w) => w.toLowerCase()) : name.replace(/ (Of|And) /g, (w) => w.toLowerCase()));
 
 function heightOf(mapped, size, random, code) {
   if (mapped) return mapped / 10;
@@ -190,12 +216,12 @@ export function createWorld(data, { touch, renderer }) {
   }
   scene.add(hemisphere, sun, sun.target);
 
-  const soil = grain(0.8, 1);
+  const soil = grain(0.86, 1);
   const ground = new THREE.Mesh(
     new THREE.CircleGeometry(4200, 64).rotateX(-Math.PI / 2),
-    new THREE.MeshLambertMaterial({ color: '#8fa05a', map: soil.clone() }),
+    new THREE.MeshLambertMaterial({ map: turf() }),
   );
-  ground.material.map.repeat.set(470, 470);
+  ground.material.map.repeat.set(130, 130);
   ground.receiveShadow = true;
   scene.add(ground);
 
@@ -205,13 +231,17 @@ export function createWorld(data, { touch, renderer }) {
   const trim = new Mesher(), signs = [];
   const roofs = new Mesher(), floor = new Mesher(), water = new Mesher();
 
-  for (const [name, mapped, flat, code = ''] of data.buildings) {
+  for (const [raw, mapped, flat, code = ''] of data.buildings) {
+    const name = titled(raw);
     let ring = pairs(flat);
     let size = area(ring);
     if (size < 0) { ring = ring.reverse(); size = -size; }
     if (size < 6) continue;
     const height = heightOf(mapped, size, random, code);
     const middle = centre(ring);
+    // The same building is sometimes mapped twice.
+    const twin = (grid.get(`${Math.floor(middle[0] / CELL)},${Math.floor(middle[1] / CELL)}`) ?? []).some((i) => inside(...middle, buildings[i].ring) && ring.filter((p) => inside(...p, buildings[i].ring)).length + (size < buildings[i].size * 1.15 ? 1 : 0) > ring.length * 0.4);
+    if (twin) continue;
     const index = buildings.push({ name, ring, height, middle, size, code }) - 1;
     const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
     for (let gx = Math.floor((Math.min(...xs) - 1) / CELL); gx <= Math.floor((Math.max(...xs) + 1) / CELL); gx++)
@@ -395,7 +425,7 @@ export function createWorld(data, { touch, renderer }) {
     texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8;
     const wide = Math.min(9, Math.max(2.6, length * 0.8));
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(wide, wide / 8), new THREE.MeshStandardMaterial({ map: texture, emissive: '#fff', emissiveMap: texture, emissiveIntensity: 0.12, roughness: 0.6 }));
-    sign.position.set(x + nx * 0.72, Math.min(height - 0.5, 3.15), -(y + ny * 0.72));
+    sign.position.set(x + nx * 0.98, Math.min(height - 0.5, 3.15), -(y + ny * 0.98));
     sign.rotation.y = Math.atan2(nx, -ny);
     sign.matrixAutoUpdate = false; sign.updateMatrix();
     const door = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 2.4), new THREE.MeshStandardMaterial({ color: '#54331f', roughness: 0.5 }));
@@ -488,7 +518,8 @@ export function createWorld(data, { touch, renderer }) {
       const wave = 1 + 0.16 * Math.sin(p.getX(i) * 5.1 + x * 3) * Math.cos(p.getZ(i) * 4.7 + z) + 0.08 * Math.sin(p.getY(i) * 9);
       p.setXYZ(i, p.getX(i) * wave, p.getY(i) * wave * 0.8, p.getZ(i) * wave);
     }
-    geometry.computeVertexNormals();
+    // Soft foliage: light it as a rounded mass, not as facets.
+    for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i).normalize(); geometry.attributes.normal.setXYZ(i, v.x, v.y, v.z); }
     return shade(geometry.translate(x, y, z), hex);
   };
   const broadGeometry = mergeGeometries([
@@ -521,7 +552,7 @@ export function createWorld(data, { touch, renderer }) {
     places.push({ name, kind, x, y, height, building, door, size: buildings[building]?.size ?? 0 });
   };
   buildings.forEach((b, i) => add(b.name, kindOf(b.name), ...b.middle, b.height + 2, i));
-  for (const [name, type, x, y] of data.places) add(name, kindOf(`${name} ${type}`), x / 10, y / 10, 4.5);
+  for (const [name, type, x, y] of data.places) add(titled(name), kindOf(`${name} ${type}`), x / 10, y / 10, 4.5);
   for (const [kind, name, flat] of data.areas) if (kind === 'pitch' && name) add(name, 'Sport', ...centre(pairs(flat)), 4);
 
   /** Nearest free standing spot to a point. */
@@ -533,25 +564,33 @@ export function createWorld(data, { touch, renderer }) {
       }
     return [x, y];
   };
+  const named = places.filter((p) => p.door && (p.kind === 'Learning' || p.kind === 'Place'));
   const roadPoints = data.roads.flatMap(([width, , flat]) => (width >= 3 ? pairs(flat) : []));
   const nearestRoad = roadPoints.reduce((best, p) => {
     const d = Math.hypot(...p);
     return d < best[0] ? [d, p] : best;
   }, [Infinity, [0, 0]])[1];
+  // Begin where the most named buildings are close by, a few steps out from a door.
+  const busiest = named.map((p) => [named.filter((q) => Math.hypot(p.x - q.x, p.y - q.y) < 110).length, p]).sort((a, b) => b[0] - a[0])[0]?.[1];
+  const block = buildings.map((b) => [buildings.filter((o) => Math.hypot(b.middle[0] - o.middle[0], b.middle[1] - o.middle[1]) < 110).length, b]).sort((a, b) => b[0] - a[0])[0]?.[1];
+  const gathering = busiest
+    ? [...free(busiest.door.x + Math.sin(busiest.door.look + 0.7) * 30, busiest.door.y - Math.cos(busiest.door.look + 0.7) * 30), busiest.door.look + 0.55]
+    : block ? (([x, y]) => [x, y, Math.atan2(-(block.middle[0] - x), block.middle[1] - y)])(free(block.middle[0] + 28, block.middle[1] - 28)) : [...free(...nearestRoad), 0];
 
   // Grass that keeps up with the walker.
-  const SPAN = 46, blades = touch ? 1800 : 9000;
+  const SPAN = 34, blades = touch ? 2500 : 16000;
   const tuft = new THREE.BufferGeometry();
   const spikes = [];
   for (let i = 0; i < 5; i++) {
     const a = i * 1.3, dx = Math.cos(a) * 0.05, dz = Math.sin(a) * 0.05, lx = Math.cos(a * 2.1) * 0.13, lz = Math.sin(a * 2.1) * 0.13;
-    spikes.push(-dx + lx * 0.4, 0, -dz + lz * 0.4, dx + lx * 0.4, 0, dz + lz * 0.4, lx * 1.6, 0.24 + (i % 3) * 0.07, lz * 1.6);
+    spikes.push(-dx + lx * 0.4, 0, -dz + lz * 0.4, dx + lx * 0.4, 0, dz + lz * 0.4, lx * 1.6, 0.13 + (i % 3) * 0.05, lz * 1.6);
   }
+  for (let i = 0; i < 45; i += 9) spikes.push(...spikes.slice(i, i + 3), ...spikes.slice(i + 6, i + 9), ...spikes.slice(i + 3, i + 6));
   tuft.setAttribute('position', new THREE.Float32BufferAttribute(spikes, 3));
   tuft.setAttribute('normal', new THREE.Float32BufferAttribute(spikes.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-  const grass = new THREE.InstancedMesh(tuft, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), blades);
-  const tufts = Array.from({ length: blades }, () => [random() * SPAN * 2 - SPAN, random() * SPAN * 2 - SPAN, random() * 6.28, 0.7 + random() * 0.9]);
-  tufts.forEach((_, i) => grass.setColorAt(i, new THREE.Color().setHSL(0.2 + random() * 0.07, 0.38 + random() * 0.16, 0.3 + random() * 0.14)));
+  const grass = new THREE.InstancedMesh(tuft, new THREE.MeshLambertMaterial(), blades);
+  const tufts = Array.from({ length: blades }, () => [random() * SPAN * 2 - SPAN, random() * SPAN * 2 - SPAN, random() * 6.28, 0.5 + random() * 0.75]);
+  tufts.forEach((_, i) => grass.setColorAt(i, new THREE.Color().setHSL(0.2 + random() * 0.06, 0.42 + random() * 0.14, 0.17 + random() * 0.08)));
   grass.frustumCulled = false;
   grass.receiveShadow = shadows;
   scene.add(grass);
@@ -587,14 +626,25 @@ export function createWorld(data, { touch, renderer }) {
     grass.instanceMatrix.needsUpdate = true;
   }
 
-  const dome = new Sky();
-  dome.scale.setScalar(5000);
-  dome.material.depthWrite = false;
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(5000, 32, 20), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { horizon: { value: new THREE.Color() }, zenith: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0, 1, 0) } },
+    vertexShader: 'varying vec3 way; void main() { way = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec3 way; uniform vec3 horizon, zenith, glow, sun;
+      void main() {
+        vec3 d = normalize(way);
+        float up = pow(clamp(d.y, 0.0, 1.0), 0.52);
+        float near = max(dot(d, sun), 0.0);
+        vec3 c = mix(horizon, zenith, up);
+        c += glow * (pow(near, 7.0) * 0.22 + pow(near, 90.0) * 0.6 + smoothstep(0.99955, 0.9997, near) * 9.0);
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+  dome.renderOrder = -2;
+  dome.userData.far = true;
   scene.add(dome);
-  Object.assign(dome.material.uniforms.turbidity, { value: 5 });
-  dome.material.uniforms.rayleigh.value = 1.6;
-  dome.material.uniforms.mieCoefficient.value = 0.004;
-  dome.material.uniforms.mieDirectionalG.value = 0.8;
 
   const puff = paint(256, (pen) => {
     const r2 = seeded(11);
@@ -612,6 +662,7 @@ export function createWorld(data, { touch, renderer }) {
     cloud.position.set(Math.cos(a) * d, 340 + random() * 340, Math.sin(a) * d);
     const w = 420 + random() * 620;
     cloud.scale.set(w, w * 0.5, 1);
+    cloud.userData.far = true;
     scene.add(cloud);
     return cloud;
   });
@@ -621,11 +672,13 @@ export function createWorld(data, { touch, renderer }) {
     starPoints.push(Math.cos(a) * Math.cos(h) * 2400, Math.sin(h) * 2400 + 20, Math.sin(a) * Math.cos(h) * 2400);
   }
   const stars = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(starPoints, 3)), new THREE.PointsMaterial({ color: '#fff', size: 1.7, sizeAttenuation: false, fog: false, transparent: true }));
+  stars.userData.far = true;
   scene.add(stars);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   let environment = null, lastHour = -9, dark = 0;
-  const day = new THREE.Color('#c4dbe6'), dusk = new THREE.Color('#dba27c'), night = new THREE.Color('#111a30');
+  const day = new THREE.Color('#bcd6e4'), dusk = new THREE.Color('#e0a17a'), night = new THREE.Color('#131c33');
+  const highDay = new THREE.Color('#2f7fc4'), highDusk = new THREE.Color('#4d5f93'), highNight = new THREE.Color('#050913');
   const haze = new THREE.Color();
   const light = new THREE.Vector3();
   /** The sun for the hour in Lagos (WAT). */
@@ -638,23 +691,25 @@ export function createWorld(data, { touch, renderer }) {
     dark = 1 - bright;
     haze.copy(night).lerp(dusk, THREE.MathUtils.smoothstep(rise, -0.28, 0.06)).lerp(day, THREE.MathUtils.smoothstep(rise, 0.04, 0.4));
     scene.fog.color.copy(haze);
-    dome.visible = rise > -0.1;
-    scene.background = dome.visible ? null : haze.clone();
-    dome.material.uniforms.sunPosition.value.set(Math.cos(angle), Math.max(0.015, rise), 0.42).normalize();
-    if (dome.visible) {
+    const { horizon, zenith, glow: halo, sun: way } = dome.material.uniforms;
+    horizon.value.copy(haze);
+    zenith.value.copy(highNight).lerp(highDusk, THREE.MathUtils.smoothstep(rise, -0.3, 0.05)).lerp(highDay, THREE.MathUtils.smoothstep(rise, 0.02, 0.4));
+    halo.value.set(rise < 0.3 ? '#ff9a55' : '#fff0cf').multiplyScalar(THREE.MathUtils.smoothstep(rise, -0.15, 0.1));
+    way.value.set(Math.cos(angle), rise, 0.42).normalize();
+    {
       const only = new THREE.Scene();
       only.add(dome);
       environment?.dispose();
       environment = pmrem.fromScene(only, 0, 1, 9000);
       scene.add(dome);
       scene.environment = environment.texture;
-    } else scene.environment = null;
-    scene.environmentIntensity = 0.42 * bright;
-    hemisphere.intensity = 0.55 + bright * 0.75;
+    }
+    scene.environmentIntensity = 0.3 + 0.3 * bright;
+    hemisphere.intensity = 1.25 - bright * 0.4;
     hemisphere.color.set('#8ea2d6').lerp(new THREE.Color('#e6f4ff'), bright);
-    sun.intensity = 0.4 + bright * 3.1;
+    sun.intensity = 0.95 + bright * 2.15;
     sun.color.set('#9fb4ff').lerp(new THREE.Color(rise < 0.35 ? '#ffb877' : '#fff0d2'), bright);
-    light.set(Math.cos(angle), Math.max(0.28, Math.abs(rise)), 0.42).normalize();
+    light.set(Math.cos(angle), Math.max(0.3, Math.abs(rise)), 0.42).normalize();
     for (const material of wallMaterials) { material.emissive.set('#fff'); material.emissiveIntensity = dark * 1.25; }
     bulbMaterial.color.set('#cfc9bc').lerp(new THREE.Color('#ffdca0').multiplyScalar(3), dark);
     cloudMaterial.color.copy(haze).lerp(new THREE.Color('#ffffff'), bright * 0.9);
@@ -668,7 +723,7 @@ export function createWorld(data, { touch, renderer }) {
     solid: hit,
     get dark() { return dark; },
     radius: data.radius * 1.1,
-    start: free(...nearestRoad),
+    start: gathering,
     followSun(x, z) {
       sun.target.position.set(x, 0, z);
       sun.position.set(x, 0, z).addScaledVector(light, 240);

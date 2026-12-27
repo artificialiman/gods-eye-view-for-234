@@ -13,7 +13,7 @@ const BELTS = [
 export function createMap({ nigeria, campuses }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#7fb0c0');
-  scene.fog = new THREE.Fog('#7fb0c0', 190, 420);
+  scene.fog = new THREE.Fog('#7fb0c0', 260, 560);
   scene.add(new THREE.HemisphereLight('#fff6e6', '#6b5a45', 1.9));
   const sun = new THREE.DirectionalLight('#fff0d4', 2.6);
   sun.position.set(-60, 90, 50);
@@ -128,10 +128,10 @@ export function createMap({ nigeria, campuses }) {
     pen.fillText(name.toUpperCase(), 256, 34, 500);
     const texture = new THREE.CanvasTexture(canvas);
     texture.anisotropy = 8;
-    const width = Math.min(15, Math.max(6, Math.sqrt(own.length) * 2.5));
+    const width = Math.min(20, Math.max(9, Math.sqrt(own.length) * 3.3));
     const label = new THREE.Mesh(
       new THREE.PlaneGeometry(width, width / 8).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: 0.55, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: 0.8, depthWrite: false }),
     );
     label.position.set(x, high + 0.15, -y);
     scene.add(label);
@@ -149,7 +149,7 @@ export function createMap({ nigeria, campuses }) {
   let marks = null;
   let place = null;
   const camera = new THREE.PerspectiveCamera(38, 1, 1, 700);
-  const home = () => ({ x: 0, z: 6, distance: Math.max(128, 118 / Math.min(1.25, camera.aspect)), tilt: 0.92 });
+  const home = () => ({ x: -3, z: 8, distance: Math.max(188, 205 / Math.min(1.5, camera.aspect)), tilt: 1.02 });
   const view = home();
   const goal = home();
   let lens = '';
@@ -208,7 +208,7 @@ export function createMap({ nigeria, campuses }) {
       goal.z = THREE.MathUtils.clamp(goal.z - dy * scale * 1.25, -58, 58);
     },
     zoom(factor) {
-      goal.distance = THREE.MathUtils.clamp(goal.distance * factor, 18, 240);
+      goal.distance = THREE.MathUtils.clamp(goal.distance * factor, 18, 420);
       goal.tilt = THREE.MathUtils.lerp(0.72, 0.95, Math.min(1, goal.distance / 120));
     },
     update(dt) {

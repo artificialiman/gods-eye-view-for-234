@@ -46,7 +46,7 @@ export async function loadDirectory() {
     const campus = Object.fromEntries(directory.fields.map((field, i) => [field, row[i]]));
     const summary = summaries[campus.id];
     campus.summary = summary && Object.fromEntries(SUMMARY.map((key, i) => [key, summary[i]]));
-    campus.label = campus.short || campus.name.replace(/^(Federal )?University of |,.*$| University.*$/g, '');
+    campus.label = campus.short || campus.name.replace(/^Federal University( of [\w ]+)?, /, 'FU ').replace(/^Federal University of /, '').replace(/^University of (?=Mkar)/, '').replace(/ University.*$/, '');
     return campus;
   });
   const institutions = places.map(([name, group, lon, lat]) => ({ name, group, lon, lat }));

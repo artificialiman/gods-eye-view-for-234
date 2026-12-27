@@ -295,12 +295,12 @@ def build(campus, found):
                 if tags.get("natural") == "tree":
                     world["trees"] += line
                 elif tags.get("name") and (tags.get("amenity") or tags.get("shop")):
-                    world["places"].append([tags["name"][:60], tags.get("amenity") or "shop", *line])
+                    world["places"].append([tags["name"][:90], tags.get("amenity") or "shop", *line])
             elif kind == "line":
                 if tags.get("highway") in ROADS and len(line) >= 4:
                     world["roads"].append([ROADS[tags["highway"]], tags.get("name", "")[:40], line])
                 elif tags.get("waterway") == "river" and len(line) >= 4:
-                    world["areas"].append(["river", tags.get("name", "")[:60], line])
+                    world["areas"].append(["river", tags.get("name", "")[:90], line])
             elif tags.get("building", "no") != "no":
                 # Only the university's own buildings: inside its boundary, or
                 # where none is mapped, those that say what they are.
@@ -311,7 +311,7 @@ def build(campus, found):
                     line = line[:-2]
                 if len(line) >= 6:
                     height = metres(tags)
-                    world["buildings"].append([tags.get("name", "")[:60], round(height * 10) if height else 0, line, code])
+                    world["buildings"].append([tags.get("name", "")[:90], round(height * 10) if height else 0, line, code])
             else:
                 natural, landuse, leisure = tags.get("natural"), tags.get("landuse"), tags.get("leisure")
                 surface = ("water" if natural == "water" or leisure == "swimming_pool"
@@ -320,10 +320,10 @@ def build(campus, found):
                            else "grass" if natural == "grassland" or landuse in ("grass", "recreation_ground")
                            or leisure in ("park", "garden") else None)
                 if surface and len(line) >= 6:
-                    world["areas"].append([surface, tags.get("name", "")[:60], line])
+                    world["areas"].append([surface, tags.get("name", "")[:90], line])
                 elif tags.get("name") and tags.get("amenity") not in (None, "university", "college", "parking"):
                     n = len(line) // 2
-                    world["places"].append([tags["name"][:60], tags["amenity"], sum(line[::2]) // n, sum(line[1::2]) // n])
+                    world["places"].append([tags["name"][:90], tags["amenity"], sum(line[::2]) // n, sum(line[1::2]) // n])
     world["buildings"].sort(key=lambda b: (not b[0], reach(b[2])))
     del world["buildings"][MAX_BUILDINGS:]
     world["trees"] = world["trees"][:1600]
