@@ -14,6 +14,7 @@ HERE = Path(__file__).resolve().parent
 OUT = HERE.parent / "public" / "data"
 NE = HERE.parents[1] / "src/data/local_data/natural_earth/states_provinces.json"
 
+HEX = 1.45  # hex radius, tens of km
 # Natural Earth spelling -> the state's own.
 RENAME = {"Nassarawa": "Nasarawa", "Federal Capital Territory": "FCT Abuja"}
 
@@ -42,28 +43,54 @@ def inside(lon, lat, ring):
     return hit
 
 
-def simplify(points, tolerance):
-    """Douglas-Peucker on an open line."""
-    if len(points) < 3:
-        return points
-    (ax, ay), (bx, by) = points[0], points[-1]
-    dx, dy = bx - ax, by - ay
-    length = (dx * dx + dy * dy) ** 0.5
-    far, index = 0, 0
-    for i in range(1, len(points) - 1):
-        px, py = points[i]
-        d = (abs(dy * (px - ax) - dx * (py - ay)) / length if length
-             else ((px - ax) ** 2 + (py - ay) ** 2) ** 0.5)
-        if d > far:
-            far, index = d, i
-    if far <= tolerance:
-        return [points[0], points[-1]]
-    return simplify(points[: index + 1], tolerance)[:-1] + simplify(points[index:], tolerance)
+def project(lon, lat):
+    """Kilometres / 10 east and north of 8 E, 9.1 N."""
+    return (lon - 8) * 10.99, (lat - 9.1) * 11.057
 
 
-def simplify_ring(ring, tolerance):
-    middle = len(ring) // 2
-    return simplify(ring[: middle + 1], tolerance)[:-1] + simplify(ring[middle:], tolerance)
+def hexes(states, elevation):
+    """Nigeria on a pointy-top hex grid: [column, row, state index, metres]."""
+    out = []
+    for row in range(-40, 41):
+        for column in range(-40, 41):
+            x = HEX * 3 ** 0.5 * (column + (row & 1) / 2)
+            y = HEX * 1.5 * row
+            lon, lat = x / 10.99 + 8, y / 11.057 + 9.1
+            if not (2.4 < lon < 15 and 4 < lat < 14.1):
+                continue
+            state = next((i for i, (_, rs) in enumerate(states)
+                          if any(inside(lon, lat, r) for r in rs)), None)
+            if state is not None:
+                out.append([column, row, state, elevation(lon, lat)])
+    return out
+
+
+def terrain():
+    """Mean elevation from the open Terrarium tiles; zero where offline."""
+    try:
+        import io
+        import math
+        import urllib.request
+        from PIL import Image
+        tiles = {}
+
+        def at(lon, lat):
+            n = 2 ** 7
+            tx = (lon + 180) / 360 * n
+            ty = (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n
+            key = int(tx), int(ty)
+            if key not in tiles:
+                url = f"https://s3.amazonaws.com/elevation-tiles-prod/terrarium/7/{key[0]}/{key[1]}.png"
+                with urllib.request.urlopen(url, timeout=30) as response:
+                    tiles[key] = Image.open(io.BytesIO(response.read())).convert("RGB")
+            r, g, b = tiles[key].getpixel((int(tx % 1 * 256), int(ty % 1 * 256)))
+            return max(0, round(r * 256 + g + b / 256 - 32768))
+
+        at(8, 9)
+        return at
+    except Exception as error:
+        print(f"no elevation: {error}")
+        return None
 
 
 def main():
@@ -89,9 +116,14 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     fields = ["id", "name", "short", "owner", "state", "lon", "lat", "approx"]
     write(OUT / "campuses.json", {"fields": fields, "rows": campuses})
-    write(OUT / "nigeria.json", {"states": [
-        [name, [[[round(x, 3), round(y, 3)] for x, y in simplify_ring(r, 0.02)] for r in rs if len(r) > 12]]
-        for name, rs in states]})
+    at = terrain()
+    old = OUT / "nigeria.json"
+    if at is None and old.exists() and any(h[3] for h in json.loads(old.read_text()).get("hexes", [])):
+        print("kept nigeria.json, which has elevation")
+    else:
+        rivers = json.loads((HERE / "rivers.json").read_text())
+        write(old, {"size": HEX, "states": [n for n, _ in states],
+                    "hexes": hexes(states, at or (lambda lon, lat: 0)), "rivers": rivers})
     if "--list" in sys.argv:
         for c in campuses:
             print(c[4], "|", c[1])

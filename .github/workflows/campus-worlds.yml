@@ -29,15 +29,22 @@ jobs:
         env:
           ARGUMENTS: ${{ inputs.arguments }}
         run: |
+          pip install --quiet pillow
           python3 campus/scripts/build_directory.py
-          python3 campus/scripts/build_worlds.py $ARGUMENTS
-      - name: Commit
-        if: always()
-        run: |
           git config user.name github-actions[bot]
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git add campus/public/data
-          git diff --cached --quiet && exit 0
-          git commit -m "Campus worlds from OpenStreetMap"
-          git pull --rebase origin "$GITHUB_REF_NAME"
-          git push
+          save() {
+            git add campus/public/data
+            git diff --cached --quiet && return 0
+            git commit -qm "Campus worlds from OpenStreetMap"
+            git pull -q --rebase origin "$GITHUB_REF_NAME" && git push -q
+          }
+          if [ -n "$ARGUMENTS" ]; then
+            python3 campus/scripts/build_worlds.py $ARGUMENTS
+            save
+            exit
+          fi
+          for batch in $(seq 14); do
+            python3 campus/scripts/build_worlds.py --batch
+            save
+          done

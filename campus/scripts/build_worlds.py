@@ -6,6 +6,7 @@ Coordinates are whole decimetres east and north of the world's centre.
 
     python3 campus/scripts/build_worlds.py              only campuses with no file yet
     python3 campus/scripts/build_worlds.py --all        rebuild every campus
+    python3 campus/scripts/build_worlds.py --batch      at most 15 missing campuses, then stop
     python3 campus/scripts/build_worlds.py Q1782980     rebuild one campus
 
 Data (c) OpenStreetMap contributors, ODbL 1.0.
@@ -174,19 +175,46 @@ def build(campus):
     return world
 
 
+KINDS = [
+    ("learn", r"facult|department|dept|lecture|library|laborator|\blab\b|school|institute|theatre|auditorium|college|centre|center|classroom|academic"),
+    ("live", r"hostel|\bhall\b|residen|quarters|lodge|dormitor"),
+    ("eat", r"restaurant|fast_food|cafe|canteen|cafeteria|food_court|buka|\bbar\b"),
+    ("worship", r"place_of_worship|chapel|church|mosque|parish"),
+    ("health", r"clinic|hospital|pharmacy|medical|health|doctors"),
+    ("money", r"bank|\batm\b"),
+]
+
+
+def summary(world):
+    """What the campus panel shows: buildings, path km, sports grounds, named places by kind."""
+    kinds = dict.fromkeys([k for k, _ in KINDS], 0)
+    for text in [b[0] for b in world["buildings"] if b[0]] + [f"{p[0]} {p[1]}" for p in world["places"]]:
+        kind = next((k for k, pattern in KINDS if re.search(pattern, text, re.I)), None)
+        if kind:
+            kinds[kind] += 1
+    metres = 0
+    for _, _, flat in world["roads"]:
+        metres += sum(math.hypot(flat[i + 2] - flat[i], flat[i + 3] - flat[i + 1]) for i in range(0, len(flat) - 2, 2)) / 10
+    pitches = sum(a[0] == "pitch" for a in world["areas"])
+    return [len(world["buildings"]), round(metres / 1000, 1), pitches, *kinds.values()]
+
+
 def main():
     directory = json.loads((DATA / "campuses.json").read_text(encoding="utf-8"))
     campuses = [dict(zip(directory["fields"], row)) for row in directory["rows"]]
     WORLDS.mkdir(parents=True, exist_ok=True)
     named = {a for a in sys.argv[1:] if not a.startswith("--")}
     index_path = DATA / "worlds.json"
-    failed = []
+    failed, done = [], 0
     for campus in campuses:
         path = WORLDS / f"{campus['id']}.json"
         if named and campus["id"] not in named:
             continue
         if not named and "--all" not in sys.argv and path.exists():
             continue
+        if "--batch" in sys.argv and done >= 15:
+            break
+        done += 1
         try:
             world = build(campus)
         except Exception as error:  # one campus must not stop the rest
@@ -197,7 +225,7 @@ def main():
         print(f"{campus['name']}: {len(world['buildings'])} buildings, {len(world['roads'])} roads, "
               f"{path.stat().st_size / 1024:.0f} KB, outline {'yes' if world['mapped'] else 'no'}", flush=True)
         time.sleep(3)
-    counts = {p.stem: len(json.loads(p.read_text(encoding="utf-8"))["buildings"]) for p in sorted(WORLDS.glob("Q*.json"))}
+    counts = {p.stem: summary(json.loads(p.read_text(encoding="utf-8"))) for p in sorted(WORLDS.glob("Q*.json"))}
     index_path.write_text(json.dumps(counts, separators=(",", ":")) + "\n", encoding="utf-8")
     print(f"{len(counts)} worlds in the repo; {len(failed)} failed")
 
