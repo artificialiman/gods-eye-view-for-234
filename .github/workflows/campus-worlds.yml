@@ -43,5 +43,5 @@ jobs:
           git add campus/public/data
           git diff --cached --quiet && exit 0
           git commit -qm "Campus worlds from OpenStreetMap"
-          git pull -q --rebase origin "$GITHUB_REF_NAME"
+          git pull -q --rebase -X theirs origin "$GITHUB_REF_NAME"
           git push -q

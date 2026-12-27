@@ -53,4 +53,11 @@ export async function loadDirectory() {
   return { campuses, nigeria, institutions };
 }
 
-export const loadWorld = (id) => json(`worlds/${id}.json`);
+// VITE_ONE_FILE=1 reads every campus from one worlds-all.json, for hosts that
+// limit the number of files.
+let all;
+export const loadWorld = async (id) => {
+  if (!import.meta.env.VITE_ONE_FILE) return json(`worlds/${id}.json`);
+  all ??= json('worlds-all.json');
+  return (await all).find((world) => world.id === id);
+};

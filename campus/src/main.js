@@ -24,6 +24,7 @@ const make = (tag, props = {}, ...children) => {
   node.append(...children.filter((child) => child !== null));
   return node;
 };
+const fill = (node, ...children) => node.replaceChildren(...children.filter(Boolean));
 const icon = (name) => {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.innerHTML = `<use href="#i-${name}"></use>`;
@@ -182,6 +183,7 @@ function setService(group) {
   map.setService(group ? institutions.filter((i) => i.group === group) : null, group && SERVICES[group].color);
   $('lens').hidden = Boolean(group);
   $('search').value = '';
+  $('search').placeholder = group ? 'Name or state' : 'Campus or state';
   pick(null);
   drawResults();
 }
@@ -196,7 +198,7 @@ function pickPlace(place) {
     const d = Math.hypot((c.lon - place.lon) * 109.9, (c.lat - place.lat) * 110.57);
     return d < best[0] && c.summary?.buildings > 4 ? [d, c] : best;
   }, [Infinity, null]);
-  $('card').replaceChildren(
+  fill($('card'),
     make('button', { type: 'button', className: 'act close', ariaLabel: 'Close', onclick: () => pick(null) }, icon('close')),
     make('div', {}, make('h1', { textContent: place.name }), make('p', { className: 'where' }, mark, `${SERVICES[place.group].name} · ${place.state}`)),
     make('a', { className: 'enter', href: `https://www.openstreetmap.org/?mlat=${place.lat}&mlon=${place.lon}#map=18/${place.lat}/${place.lon}`, target: '_blank', rel: 'noopener' }, 'Directions', icon('go')),
@@ -213,7 +215,7 @@ function pick(campus, { quiet = false } = {}) {
   const stat = (name, value) => make('div', {}, make('dt', { textContent: name }), make('dd', { textContent: value }));
   const ready = s?.buildings > 4;
   const rows = ready ? [['Buildings', s.buildings], ['Roads, paths', `${s.pathKm} km`], ['Learning', s.learn], ['Living', s.live], ['Food', s.eat], ['Worship', s.worship], ['Health', s.health], ['Money', s.money], ['Sport', s.pitches]].filter(([, v], i) => i < 2 || v) : [];
-  $('card').replaceChildren(
+  fill($('card'),
     make('button', { type: 'button', className: 'act close', ariaLabel: 'Close', onclick: () => pick(null) }, icon('close')),
     make('div', {}, make('h1', { textContent: campus.name }), make('p', { className: 'where' }, dot(campus.owner), `${OWNERS[campus.owner].name} · ${campus.state}`)),
     rows.length ? make('dl', { className: 'stats' }, ...rows.map((row) => stat(...row))) : null,
@@ -265,7 +267,7 @@ function showMap(campus = null) {
   current = null;
   setMode('map');
   $('title-name').textContent = document.title = 'Cooperate Campus NG';
-  history.replaceState(null, '', location.pathname + location.search);
+  relink(location.pathname + location.search);
   resize();
   pick(campus, { quiet: true });
   map.snap();
@@ -339,9 +341,10 @@ function readLink() {
   const at = (params.get('at') ?? '').split(',').map(Number);
   return { campus, at: at.length >= 2 && at.every(Number.isFinite) ? at : undefined };
 }
+const relink = (url) => { try { history.replaceState(null, '', url); } catch { /* framed page */ } };
 function writeLink() {
   if (mode !== 'world') return;
-  history.replaceState(null, '', `#campus=${(current.short || current.id).toLowerCase()}&at=${at().x.toFixed(0)},${at().y.toFixed(0)},${at().yaw.toFixed(2)}`);
+  relink(`#campus=${(current.short || current.id).toLowerCase()}&at=${at().x.toFixed(0)},${at().y.toFixed(0)},${at().yaw.toFixed(2)}`);
 }
 
 // ---- Pointer -----------------------------------------------------------
