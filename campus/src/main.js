@@ -206,6 +206,7 @@ function pick(campus, { quiet = false } = {}) {
     make('div', {}, make('h1', { textContent: campus.name }), make('p', { className: 'where' }, dot(campus.owner), `${OWNERS[campus.owner].name} · ${campus.state}`)),
     rows.length ? make('dl', { className: 'stats' }, ...rows.map((row) => stat(...row))) : null,
     ready && s.buildings < 25 ? make('p', { className: 'note', textContent: 'Few buildings here are on OpenStreetMap yet.' }) : null,
+    ready && !s.outlined ? make('p', { className: 'note', textContent: 'Campus boundary is estimated.' }) : null,
     campus.approx ? make('p', { className: 'note', textContent: 'Location is approximate.' }) : null,
     make('button', { type: 'button', className: 'enter', disabled: !ready, onclick: () => enter(campus) }, ready ? 'Enter campus' : 'Not mapped yet', icon('go')),
   );

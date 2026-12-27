@@ -49,7 +49,7 @@ INSTITUTIONS = {
 }
 # Names the words above also catch that are something else.
 NOT_INSTITUTION = re.compile(r"\b(street|road|close|avenue|crescent|estate|lodge|junction|bus stop|filling|pharmacy|"
-                             r"quarters|restaurant|hotel|church|mosque|supermarket|neco (?!office)\w+ (store|shop))\b", re.I)
+                             r"quarters|hostel|camp|necom|\\w+ department|faculty|department|restaurant|hotel|church|mosque|supermarket|neco (?!office)\w+ (store|shop))\b", re.I)
 
 
 # Offices with a published address but no name on the map: pinned to their street.
@@ -134,29 +134,82 @@ def words(text):
     return {w for w in re.findall(r"[a-z]+", text.lower()) if w not in STOP and len(w) > 2}
 
 
+GROUNDS = ("landuse", "amenity", "boundary", "leisure", "barrier", "site")
+
+
 def find_campus(campus, found):
-    """The campus's own mapped outline: by Wikidata id, else by its name."""
+    """The campus's own mapped outline: by Wikidata id, by name, or the
+    unnamed university ground that the listed point stands in."""
     best, score = None, 0
     want = words(campus["name"])
     k = math.cos(math.radians(campus["lat"])) * 111320
     for tags, kind, lines in found:
-        if kind != "area" or tags.get("amenity") not in ("university", "college"):
+        if kind != "area" or "building" in tags or tags.get("place") or tags.get("boundary") == "administrative":
+            continue
+        teaches = (tags.get("amenity") in ("university", "college")
+                   or tags.get("landuse") in ("education", "institutional", "university"))
+        name = " ".join(tags.get(t, "") for t in ("name", "alt_name", "official_name", "short_name", "operator"))
+        if not teaches and not (re.search(r"universit|campus|polytechnic|college", name, re.I)
+                                and any(t in tags for t in GROUNDS)):
             continue
         west, south, east, north = box_of(lines)
         dx = max(west - campus["lon"], 0, campus["lon"] - east) * k
         dy = max(south - campus["lat"], 0, campus["lat"] - north) * 111320
-        if math.hypot(dx, dy) > SEARCH_M:
+        side = math.sqrt((north - south) * 111320 * (east - west) * k)
+        if math.hypot(dx, dy) > SEARCH_M or side < 120:
             continue
-        name = " ".join(tags.get(t, "") for t in ("name", "alt_name", "official_name", "short_name"))
         same = tags.get("wikidata") == campus["id"]
         abbreviation = campus["short"] and campus["short"].lower() in re.findall(r"[\w-]+", name.lower())
         overlap = len(want & words(name)) / len(want) if want else 0
-        if not (same or abbreviation or overlap >= 0.6):
+        holds = teaches and side > 250 and within(campus["lon"], campus["lat"], lines) and (not name.strip() or overlap)
+        if not (same or abbreviation or overlap >= 0.6 or holds):
             continue
-        points = (10 if same else 0) + overlap * 5 + min(math.sqrt((north - south) * 111320 * (east - west) * k) / 400, 5)
+        points = (10 if same else 0) + overlap * 5 + min(side / 400, 5) + (1 if teaches else 0)
         if points > score:
             best, score = lines, points
     return best
+
+
+def hull(points):
+    points = sorted(set(points))
+    def half(sequence):
+        out = []
+        for p in sequence:
+            while len(out) > 1 and (out[-1][0] - out[-2][0]) * (p[1] - out[-2][1]) <= (out[-1][1] - out[-2][1]) * (p[0] - out[-2][0]):
+                out.pop()
+            out.append(p)
+        return out[:-1]
+    return half(points) + half(points[::-1])
+
+
+def estimate_campus(campus, found):
+    """Where only a point is mapped: the ground around the buildings and places
+    that say they are the university's, else the blocks nearest the point."""
+    k = math.cos(math.radians(campus["lat"])) * 111320
+    lon0, lat0 = campus["lon"], campus["lat"]
+    # The university's own marker is better placed than the listed point.
+    want = words(campus["name"])
+    for tags, kind, lines in found:
+        if tags.get("amenity") == "university" and kind == "point" and want and len(want & words(tags.get("name", ""))) / len(want) >= 0.6:
+            lon0, lat0 = lines[0][0]
+    marks = []
+    for tags, kind, lines in found:
+        if kind == "line":
+            continue
+        west, south, east, north = box_of(lines)
+        x, y = ((west + east) / 2 - lon0) * k, ((south + north) / 2 - lat0) * 111320
+        if math.hypot(x, y) > 1100:
+            continue
+        text = f"{tags.get('name', '')} {tags.get('building', '')} {tags.get('amenity', '')}"
+        if re.search(r"facult|depart|dept|lecture|auditorium|senate|hostel|librar|university|laborator|convocation|dormitor", text, re.I):
+            for ox, oy in ((-70, -70), (70, -70), (70, 70), (-70, 70)):
+                marks.append((round(x + ox), round(y + oy)))
+    if len(marks) >= 16:
+        ring = hull(marks)
+    else:
+        ring = [(math.cos(i * math.pi / 8) * 330, math.sin(i * math.pi / 8) * 330) for i in range(16)]
+    ring = [[lon0 + x / k, lat0 + y / 111320] for x, y in ring]
+    return [ring + ring[:1]]
 
 
 def metres(tags):
@@ -202,7 +255,8 @@ def within(lon, lat, rings):
 
 
 def build(campus, found):
-    outline = find_campus(campus, found)
+    known = find_campus(campus, found)
+    outline = known or estimate_campus(campus, found)
     lat0, lon0, radius = campus["lat"], campus["lon"], RADIUS_M[0]
     k = math.cos(math.radians(lat0)) * 111320
     if outline:
@@ -231,7 +285,7 @@ def build(campus, found):
         return min(math.hypot(line[i], line[i + 1]) for i in range(0, len(line), 2)) / 10
 
     world = {"id": campus["id"], "lat": round(lat0, 6), "lon": round(lon0, 6), "radius": int(radius),
-             "mapped": bool(outline), "outline": [flat(ring) for ring in outline or []], "buildings": [], "roads": [], "areas": [], "trees": [], "places": []}
+             "mapped": bool(known), "outline": [flat(ring) for ring in outline], "buildings": [], "roads": [], "areas": [], "trees": [], "places": []}
     for tags, kind, lines in found:
         for points in lines:
             line = flat(points)
@@ -251,7 +305,7 @@ def build(campus, found):
                 # Only the university's own buildings: inside its boundary, or
                 # where none is mapped, those that say what they are.
                 code = code_of(tags)
-                if not (within(*points[0], outline) if outline else code and code != "staff"):
+                if not within(*points[0], outline) or not known and code == "staff":
                     continue
                 if line[:2] == line[-2:]:
                     line = line[:-2]
@@ -297,7 +351,7 @@ def summary(world):
     for _, _, flat in world["roads"]:
         metres += sum(math.hypot(flat[i + 2] - flat[i], flat[i + 3] - flat[i + 1]) for i in range(0, len(flat) - 2, 2)) / 10
     pitches = sum(a[0] == "pitch" for a in world["areas"])
-    return [len(world["buildings"]), round(metres / 1000, 1), pitches, *kinds.values()]
+    return [len(world["buildings"]), round(metres / 1000, 1), pitches, *kinds.values(), int(world["mapped"])]
 
 
 def main():

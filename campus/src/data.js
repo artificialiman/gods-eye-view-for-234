@@ -22,7 +22,7 @@ export const SERVICES = {
   loan: { name: 'Student loans', color: '#8fd3d8' },
 };
 
-const SUMMARY = ['buildings', 'pathKm', 'pitches', 'learn', 'live', 'eat', 'worship', 'health', 'money'];
+const SUMMARY = ['buildings', 'pathKm', 'pitches', 'learn', 'live', 'eat', 'worship', 'health', 'money', 'outlined'];
 
 /** Same words as KINDS in scripts/build_worlds.py. */
 const KINDS = [
