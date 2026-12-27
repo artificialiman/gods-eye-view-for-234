@@ -1,12 +1,12 @@
 name: Campus worlds
 
-# Builds campus/public/data/worlds from OpenStreetMap and commits it, so the
-# site serves every campus as a file in the repo.
+# Builds campus/public/data from OpenStreetMap and commits it, so the site
+# serves every campus as a file in the repo.
 on:
   workflow_dispatch:
     inputs:
-      arguments:
-        description: Blank for missing campuses, --all, or Wikidata ids
+      campuses:
+        description: Wikidata ids; blank for every campus
         default: ''
   push:
     branches: [cooperate-campus-ng]
@@ -22,29 +22,26 @@ concurrency: campus-worlds
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+          pip install --quiet pillow
       - name: Build
         env:
-          ARGUMENTS: ${{ inputs.arguments }}
+          CAMPUSES: ${{ inputs.campuses }}
         run: |
-          pip install --quiet pillow
           python3 campus/scripts/build_directory.py
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/nigeria.osm.pbf" https://download.geofabrik.de/africa/nigeria-latest.osm.pbf
+          python3 campus/scripts/build_worlds.py "$RUNNER_TEMP/nigeria.osm.pbf" $CAMPUSES
+      - name: Commit
+        run: |
           git config user.name github-actions[bot]
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          save() {
-            git add campus/public/data
-            git diff --cached --quiet && return 0
-            git commit -qm "Campus worlds from OpenStreetMap"
-            git pull -q --rebase origin "$GITHUB_REF_NAME" && git push -q
-          }
-          if [ -n "$ARGUMENTS" ]; then
-            python3 campus/scripts/build_worlds.py $ARGUMENTS
-            save
-            exit
-          fi
-          for batch in $(seq 14); do
-            python3 campus/scripts/build_worlds.py --batch
-            save
-          done
+          git add campus/public/data
+          git diff --cached --quiet && exit 0
+          git commit -qm "Campus worlds from OpenStreetMap"
+          git pull -q --rebase origin "$GITHUB_REF_NAME"
+          git push -q
