@@ -52,6 +52,10 @@ NOT_INSTITUTION = re.compile(r"\b(street|road|close|avenue|crescent|estate|lodge
                              r"quarters|restaurant|hotel|church|mosque|supermarket|neco (?!office)\w+ (store|shop))\b", re.I)
 
 
+# Offices with a published address but no name on the map: pinned to their street.
+BY_STREET = [("Nigerian Education Loan Fund (NELFUND)", "loan", "Monrovia Street", (7.3, 8.9, 7.6, 9.2))]
+
+
 def run(*command):
     subprocess.run([str(part) for part in command], check=True)
 
@@ -59,9 +63,16 @@ def run(*command):
 def institutions(source, folder):
     """Exam centres, agencies, funders and halls, by the name they carry on the map."""
     patterns = [f"nwr/name=*{word}*" for group in INSTITUTIONS.values() for word in group]
-    run("osmium", "tags-filter", source, *patterns, "-o", folder / "named.osm.pbf")
+    run("osmium", "tags-filter", source, *patterns, *[f"w/name={b[2]}" for b in BY_STREET], "-o", folder / "named.osm.pbf")
     seen, out = set(), []
-    for tags, kind, lines in features(folder / "named.osm.pbf"):
+    found = features(folder / "named.osm.pbf")
+    for office, group, street, (west, south, east, north) in BY_STREET:
+        points = [p for tags, kind, lines in found if kind == "line" and tags.get("name") == street
+                  for line in lines for p in line if west < p[0] < east and south < p[1] < north]
+        if points and not any(office.split("(")[-1][:-1].lower() in tags.get("name", "").lower() for tags, _, _ in found):
+            lon, lat = points[len(points) // 2]
+            out.append([office, group, round(lon, 5), round(lat, 5), False])
+    for tags, kind, lines in found:
         name = tags.get("name", "").strip()
         group = next((g for g, group_words in INSTITUTIONS.items() if any(w in name + " " for w in group_words)), None)
         if not group or kind == "line" or NOT_INSTITUTION.search(name) or tags.get("highway") or tags.get("place"):
@@ -158,14 +169,14 @@ def metres(tags):
 
 CODES = [
     ("worship", r"chapel|church|mosque|religious|cathedral"),
-    ("hostel", r"hostel|dormitor|hall of residence|\\bhall [a-z0-9]{1,3}\\b|student"),
+    ("hostel", r"hostel|dormitor|hall of residence|\bhall [a-z0-9]{1,3}\b|student"),
     ("library", r"librar"),
     ("theatre", r"theatre|auditorium|convocation|multipurpose|lecture|arena|event"),
     ("health", r"clinic|hospital|medical cent|health cent"),
     ("admin", r"senate|admin|registry|bursary|secretariat|vice.?chancellor|council|office|bank|gate"),
     ("staff", r"residential|house|detached|quarters|apartments|bungalow|guest"),
     ("sport", r"stadium|gym|sport|pavilion"),
-    ("academic", r"facult|department|dept|school|college|laborator|\\blab\\b|institute|workshop|studio|centre|center|university|academic"),
+    ("academic", r"facult|department|dept|school|college|laborator|\blab\b|institute|workshop|studio|centre|center|university|academic"),
 ]
 
 

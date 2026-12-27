@@ -5,7 +5,7 @@ const KEYS = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1],
 function person() {
   const group = new THREE.Group();
   const box = (w, h, d, color, x, y, z, parent = group) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color }));
     mesh.position.set(x, y, z);
     mesh.castShadow = true;
     parent.add(mesh);
@@ -21,10 +21,10 @@ function person() {
   box(0.46, 0.62, 0.26, '#f3ead8', 0, 1.16, 0);
   box(0.34, 0.44, 0.16, '#8f4b34', 0, 1.2, 0.2);
   box(0.13, 0.1, 0.13, skin, 0, 1.5, 0);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 14, 10), new THREE.MeshLambertMaterial({ color: skin }));
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 14, 10), new THREE.MeshStandardMaterial({ color: skin }));
   head.position.set(0, 1.67, 0);
   head.castShadow = true;
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.178, 14, 8, 0, 6.3, 0, 1.45), new THREE.MeshLambertMaterial({ color: '#1c1411' }));
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.178, 14, 8, 0, 6.3, 0, 1.45), new THREE.MeshStandardMaterial({ color: '#1c1411' }));
   hair.position.set(0, 1.69, 0.015);
   group.add(head, hair);
   const legs = [limb(-0.12, 0.86), limb(0.12, 0.86)];
@@ -36,12 +36,12 @@ function person() {
 
 /** Third-person walking: keys, drag to look, on-screen stick. */
 export function createWalker(stick) {
-  const camera = new THREE.PerspectiveCamera(58, 1, 0.3, 1500);
+  const camera = new THREE.PerspectiveCamera(58, 1, 0.2, 6000);
   const { group, legs, arms } = person();
   const held = new Set();
   const push = { x: 0, y: 0 };
   let world = null;
-  let x = 0, y = 0, yaw = 0, pitch = 0.26, facing = 0, stride = 0, pace = 0, reach = 6.5, boom = 6.5;
+  let x = 0, y = 0, yaw = 0, pitch = 0.26, facing = 0, stride = 0, pace = 0, reach = 6.5, boom = 6.5, level = 0;
 
   addEventListener('keydown', (event) => {
     if (event.target.matches?.('input')) return;
@@ -81,6 +81,7 @@ export function createWalker(stick) {
       this.place(...(at ?? world.start));
       held.clear();
     },
+    /** Swap the ground under the walker without moving house. */
     leave() { group.removeFromParent(); world = null; },
     /** Stand at the free spot nearest a point, facing it. */
     place(px, py, look) {
@@ -113,17 +114,19 @@ export function createWalker(stick) {
       const swing = Math.sin(stride) * Math.min(0.75, pace * 0.17);
       legs[0].rotation.x = arms[1].rotation.x = swing;
       legs[1].rotation.x = arms[0].rotation.x = -swing;
-      group.position.set(x, Math.abs(Math.cos(stride)) * Math.min(0.05, pace * 0.01), -y);
+      const ground = world.floor?.(x, y) ?? 0;
+      level += (ground - level) * Math.min(1, dt * 12);
+      group.position.set(x, level + Math.abs(Math.cos(stride)) * Math.min(0.05, pace * 0.01), -y);
       group.rotation.y = facing;
 
       // Pull the camera in when a wall stands between it and the walker.
       const flat = Math.cos(pitch);
       let clear = reach;
       for (let d = 0.8; d < reach; d += 0.4)
-        if (1.6 + Math.sin(pitch) * d < 9 && world.hit(x + Math.sin(yaw) * flat * d, y - Math.cos(yaw) * flat * d, 0.3)) { clear = Math.max(0.9, d - 0.5); break; }
+        if ((world.inside || 1.6 + Math.sin(pitch) * d < 9) && (world.wall ?? world.solid ?? world.hit)(x + Math.sin(yaw) * flat * d, y - Math.cos(yaw) * flat * d, 0.3)) { clear = Math.max(0.9, d - 0.5); break; }
       boom += (clear - boom) * Math.min(1, dt * (clear < boom ? 22 : 4));
-      camera.position.set(x + Math.sin(yaw) * flat * boom, Math.max(0.35, 1.6 + Math.sin(pitch) * boom), -(y - Math.cos(yaw) * flat * boom));
-      camera.lookAt(x, 1.6, -y);
+      camera.position.set(x + Math.sin(yaw) * flat * boom, Math.min(world.ceiling ?? 1e4, Math.max(level + 0.35, level + 1.6 + Math.sin(pitch) * boom)), -(y - Math.cos(yaw) * flat * boom));
+      camera.lookAt(x, level + 1.6, -y);
       world.followSun(x, -y);
     },
   };

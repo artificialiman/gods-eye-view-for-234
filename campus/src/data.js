@@ -13,6 +13,15 @@ export const OWNERS = {
   P: { name: 'Private', color: '#86b9e8' },
 };
 
+export const SERVICES = {
+  exam: { name: 'JAMB, CBT and exam centres', color: '#e8a3a0' },
+  hall: { name: 'Convocation and graduation halls', color: '#d9c06a' },
+  agency: { name: 'Education agencies', color: '#9fd0b5' },
+  startup: { name: 'Startup funding and regulation', color: '#a8b8ec' },
+  scholarship: { name: 'Scholarships', color: '#e2b3d8' },
+  loan: { name: 'Student loans', color: '#8fd3d8' },
+};
+
 const SUMMARY = ['buildings', 'pathKm', 'pitches', 'learn', 'live', 'eat', 'worship', 'health', 'money'];
 
 /** Same words as KINDS in scripts/build_worlds.py. */
@@ -27,10 +36,11 @@ const KINDS = [
 export const kindOf = (text) => KINDS.find(([, words]) => words.test(text))?.[0] ?? 'Place';
 
 export async function loadDirectory() {
-  const [directory, nigeria, summaries] = await Promise.all([
+  const [directory, nigeria, summaries, places] = await Promise.all([
     json('campuses.json'),
     json('nigeria.json'),
     json('worlds.json').catch(() => ({})),
+    json('institutions.json').catch(() => []),
   ]);
   const campuses = directory.rows.map((row) => {
     const campus = Object.fromEntries(directory.fields.map((field, i) => [field, row[i]]));
@@ -39,7 +49,8 @@ export async function loadDirectory() {
     campus.label = campus.short || campus.name.replace(/^(Federal )?University of |,.*$| University.*$/g, '');
     return campus;
   });
-  return { campuses, nigeria };
+  const institutions = places.map(([name, group, lon, lat]) => ({ name, group, lon, lat }));
+  return { campuses, nigeria, institutions };
 }
 
 export const loadWorld = (id) => json(`worlds/${id}.json`);

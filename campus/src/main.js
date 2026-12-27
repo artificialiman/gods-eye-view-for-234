@@ -1,8 +1,15 @@
 import * as THREE from 'three';
 import './style.css';
-import { OWNERS, loadDirectory, loadWorld } from './data.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { SERVICES, OWNERS, loadDirectory, loadWorld } from './data.js';
 import { createMap } from './map.js';
 import { createWorld } from './world.js';
+import { createHall } from './hall.js';
+import { structure } from './structure.js';
 import { createWalker } from './walker.js';
 
 const $ = (id) => document.getElementById(id);
@@ -29,8 +36,29 @@ const renderer = new THREE.WebGLRenderer({ canvas: $('stage'), antialias: !touch
 renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.5 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = !touch;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-let map, walker, world = null, current = null, campuses = [], lens = '';
+// Contact shading and night glow on desktop; phones draw the scene directly.
+const plain3d = touch || new URLSearchParams(location.search).has('plain');
+const composer = plain3d ? null : new EffectComposer(renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 }));
+let passes = null;
+function draw(scene, camera, glow) {
+  if (!composer) { renderer.render(scene, camera); return; }
+  if (!passes) {
+    passes = { render: new RenderPass(scene, camera), shade: new GTAOPass(scene, camera, innerWidth, innerHeight), bloom: new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0, 0.5, 0.85) };
+    passes.shade.updateGtaoMaterial({ radius: 0.9, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 12 });
+    for (const pass of [passes.render, passes.shade, passes.bloom, new OutputPass()]) composer.addPass(pass);
+    composer.setPixelRatio(renderer.getPixelRatio());
+    composer.setSize(innerWidth, innerHeight);
+  }
+  for (const pass of [passes.render, passes.shade]) { pass.scene = scene; pass.camera = camera; }
+  passes.bloom.strength = glow * 0.5;
+  passes.bloom.enabled = glow > 0.05;
+  composer.render();
+}
+
+let map, walker, sections = [], hall = null, near = null, outside = null, institutions = [], service = '';
+let world = null, current = null, campuses = [], lens = '';
 let mode = 'loading';
 
 function setMode(next) {
@@ -74,6 +102,15 @@ function layout(items, camera, limit) {
 }
 
 function mapItems() {
+  if (service) return institutions.filter((i) => i.group === service).map((place) => ({
+    key: `i${place.index}${place === map.place ? '*' : ''}`,
+    position: place.position,
+    draw() {
+      const node = make('div', { className: `banner${place === map.place ? ' on' : ''}` }, make('b'), place.name);
+      node.style.setProperty('--c', SERVICES[service].color);
+      return node;
+    },
+  }));
   return map.pins
     .filter(({ campus }) => !lens || campus.owner === lens)
     .map((pin) => ({ ...pin, weight: pin.campus === map.picked ? Infinity : pin.campus.summary?.[0] ?? pin.campus.summary?.buildings ?? 0 }))
@@ -105,6 +142,15 @@ const placeItems = () => world.places
 const plain = (text) => text.normalize('NFD').replace(/[\u0300-\u036f’']/g, '').toLowerCase();
 function drawResults() {
   const words = plain($('search').value).split(/\s+/).filter(Boolean);
+  if (service) {
+    const found = institutions.filter((i) => i.group === service && words.every((w) => plain(`${i.name} ${i.state}`).includes(w)));
+    $('results').replaceChildren(...(found.length ? found.map((place) => {
+      const mark = make('span', { className: 'dot' });
+      mark.style.setProperty('--c', SERVICES[service].color);
+      return make('li', {}, make('button', { type: 'button', onclick: () => pickPlace(place) }, mark, make('span', { textContent: place.name }), make('em'), make('small', { textContent: place.state })));
+    }) : [make('li', { className: 'none', textContent: 'None matches.' })]));
+    return;
+  }
   const found = campuses.filter((c) => (!lens || c.owner === lens) && words.every((w) => plain(`${c.short} ${c.name} ${c.state}`).includes(w)));
   if (words.length === 1) found.sort((a, b) => (plain(b.short) === words[0]) - (plain(a.short) === words[0]));
   $('results').replaceChildren(...(found.length ? found.map((campus) => {
@@ -119,6 +165,32 @@ function setLens(owner) {
   mapLabels = mapItems();
   drawResults();
 }
+function setService(group) {
+  service = group;
+  map.setService(group ? institutions.filter((i) => i.group === group) : null, group && SERVICES[group].color);
+  $('lens').hidden = Boolean(group);
+  $('search').value = '';
+  pick(null);
+  drawResults();
+}
+function pickPlace(place) {
+  map.focus(place);
+  mapLabels = mapItems();
+  document.body.classList.add('picked');
+  $('card').hidden = false;
+  const mark = make('span', { className: 'dot' });
+  mark.style.setProperty('--c', SERVICES[place.group].color);
+  const [distance, campus] = map.pins.reduce((best, { campus: c }) => {
+    const d = Math.hypot((c.lon - place.lon) * 109.9, (c.lat - place.lat) * 110.57);
+    return d < best[0] && c.summary?.buildings > 4 ? [d, c] : best;
+  }, [Infinity, null]);
+  $('card').replaceChildren(
+    make('button', { type: 'button', className: 'act close', ariaLabel: 'Close', onclick: () => pick(null) }, icon('close')),
+    make('div', {}, make('h1', { textContent: place.name }), make('p', { className: 'where' }, mark, `${SERVICES[place.group].name} · ${place.state}`)),
+    make('a', { className: 'enter', href: `https://www.openstreetmap.org/?mlat=${place.lat}&mlon=${place.lon}#map=18/${place.lat}/${place.lon}`, target: '_blank', rel: 'noopener' }, 'Directions', icon('go')),
+    campus ? make('button', { type: 'button', className: 'act', onclick: () => { setService(''); $('service').value = ''; pick(campus); } }, `${campus.label}, ${Math.round(distance)} km`) : null,
+  );
+}
 function pick(campus, { quiet = false } = {}) {
   map.pick(campus);
   mapLabels = mapItems();
@@ -127,14 +199,15 @@ function pick(campus, { quiet = false } = {}) {
   if (!campus) { map.home(); return; }
   const s = campus.summary;
   const stat = (name, value) => make('div', {}, make('dt', { textContent: name }), make('dd', { textContent: value }));
-  const rows = s ? [['Buildings', s.buildings], ['Roads, paths', `${s.pathKm} km`], ['Learning', s.learn], ['Living', s.live], ['Food', s.eat], ['Worship', s.worship], ['Health', s.health], ['Money', s.money], ['Sport', s.pitches]].filter(([, v], i) => i < 2 || v) : [];
+  const ready = s?.buildings > 4;
+  const rows = ready ? [['Buildings', s.buildings], ['Roads, paths', `${s.pathKm} km`], ['Learning', s.learn], ['Living', s.live], ['Food', s.eat], ['Worship', s.worship], ['Health', s.health], ['Money', s.money], ['Sport', s.pitches]].filter(([, v], i) => i < 2 || v) : [];
   $('card').replaceChildren(
     make('button', { type: 'button', className: 'act close', ariaLabel: 'Close', onclick: () => pick(null) }, icon('close')),
     make('div', {}, make('h1', { textContent: campus.name }), make('p', { className: 'where' }, dot(campus.owner), `${OWNERS[campus.owner].name} · ${campus.state}`)),
     rows.length ? make('dl', { className: 'stats' }, ...rows.map((row) => stat(...row))) : null,
-    s && s.buildings < 25 ? make('p', { className: 'note', textContent: 'Few buildings here are on OpenStreetMap yet.' }) : null,
+    ready && s.buildings < 25 ? make('p', { className: 'note', textContent: 'Few buildings here are on OpenStreetMap yet.' }) : null,
     campus.approx ? make('p', { className: 'note', textContent: 'Location is approximate.' }) : null,
-    make('button', { type: 'button', className: 'enter', disabled: !s, onclick: () => enter(campus) }, s ? 'Enter campus' : 'Not mapped yet', icon('go')),
+    make('button', { type: 'button', className: 'enter', disabled: !ready, onclick: () => enter(campus) }, ready ? 'Enter campus' : 'Not mapped yet', icon('go')),
   );
   if (!quiet && !touch) $('card').querySelector('.enter').focus({ preventScroll: true });
 }
@@ -150,8 +223,11 @@ async function enter(campus, at) {
     return showMap(campus);
   }
   walker.leave();
+  hall?.dispose();
+  hall = null;
   world?.dispose();
-  world = createWorld(data, { touch });
+  world = createWorld(data, { touch, renderer });
+  sections = structure(world.places);
   current = campus;
   saved.set(campus.id);
   setMode('world');
@@ -168,6 +244,9 @@ async function enter(campus, at) {
 }
 function showMap(campus = null) {
   walker.leave();
+  hall?.dispose();
+  hall = null;
+  $('door').hidden = true;
   world?.dispose();
   world = null;
   current = null;
@@ -180,13 +259,56 @@ function showMap(campus = null) {
 }
 function drawPlaces() {
   const words = plain($('place-search').value).split(/\s+/).filter(Boolean);
-  const found = world.places
-    .filter((p) => words.every((w) => plain(`${p.name} ${p.kind}`).includes(w)))
-    .map((p) => ({ ...p, d: Math.hypot(p.x - walker.x, p.y - walker.y) }))
-    .sort((a, b) => a.d - b.d);
-  $('place-list').replaceChildren(...(found.length ? found.map((p) => make('li', {}, make('button', {
-    type: 'button', onclick: () => { walker.place(p.x, p.y); if (innerWidth < 760) $('places').hidden = true; },
-  }, make('span'), make('span', { textContent: p.name }), make('em', { textContent: `${Math.round(p.d)} m` }), make('small', { textContent: p.kind })))) : [make('li', { className: 'none', textContent: world.places.length ? 'No place matches.' : 'No named places are mapped here yet.' })]));
+  const nodes = [];
+  for (const [title, rows] of sections) {
+    const found = rows.filter(({ place }) => words.every((w) => plain(`${place.name} ${place.unit ?? ''} ${title}`).includes(w)));
+    if (!found.length) continue;
+    nodes.push(make('li', { className: 'head', textContent: title }));
+    for (const { place, depth } of found) {
+      const button = make('button', { type: 'button', onclick: () => { goTo(place); if (innerWidth < 760) $('places').hidden = true; } },
+        make('span'), make('span', { textContent: place.name }), make('em', { textContent: `${Math.round(Math.hypot(place.x - at().x, place.y - at().y))} m` }));
+      const item = make('li', {}, button);
+      item.style.setProperty('--depth', words.length ? 0 : depth);
+      nodes.push(item);
+    }
+  }
+  $('place-list').replaceChildren(...(nodes.length ? nodes : [make('li', { className: 'none', textContent: world.places.length ? 'No place matches.' : 'No named places are mapped here yet.' })]));
+}
+const at = () => outside ?? walker;
+function goTo(place) {
+  leaveHall();
+  if (place.door) walker.place(place.door.x + Math.sin(place.door.look) * 7, place.door.y - Math.cos(place.door.look) * 7, place.door.look);
+  else walker.place(place.x, place.y);
+}
+
+// ---- Lecture halls -----------------------------------------------------
+const isHall = (p) => p.door && /lecture|theatre|auditorium|\b[a-z]?lt\b|classroom|facult|depart|convocation|multipurpose|seminar/i.test(p.name);
+function enterHall(place) {
+  outside = { x: walker.x, y: walker.y, yaw: walker.yaw, door: place.door };
+  walker.leave();
+  hall = createHall({ name: place.name, unit: place.unit === 'Shared' ? 'Shared hall' : place.unit, size: Math.min(900, Math.max(180, place.size)) });
+  walker.enter(hall);
+  walker.place(...hall.start, Math.PI);
+}
+function leaveHall() {
+  if (!hall) return;
+  walker.leave();
+  hall.dispose();
+  hall = null;
+  const { door } = outside;
+  outside = null;
+  walker.enter(world);
+  walker.place(door.x, door.y, door.look + Math.PI);
+}
+function useDoor() {
+  if (hall) leaveHall();
+  else if (near) enterHall(near);
+}
+function updateDoor() {
+  near = hall ? null : world.places.filter(isHall).find((p) => Math.hypot(p.door.x - walker.x, p.door.y - walker.y) < 9) ?? null;
+  const text = hall ? 'Leave' : near ? `Enter ${near.name}` : '';
+  $('door').hidden = !(near || hall?.atDoor(walker.x, walker.y));
+  $('door-name').textContent = text;
 }
 function tick() {
   const now = new Date();
@@ -206,7 +328,7 @@ function readLink() {
 }
 function writeLink() {
   if (mode !== 'world') return;
-  history.replaceState(null, '', `#campus=${(current.short || current.id).toLowerCase()}&at=${walker.x.toFixed(0)},${walker.y.toFixed(0)},${walker.yaw.toFixed(2)}`);
+  history.replaceState(null, '', `#campus=${(current.short || current.id).toLowerCase()}&at=${at().x.toFixed(0)},${at().y.toFixed(0)},${at().yaw.toFixed(2)}`);
 }
 
 // ---- Pointer -----------------------------------------------------------
@@ -230,6 +352,17 @@ stage.addEventListener('pointermove', (event) => {
 const release = (event) => {
   const tapped = pointers.delete(event.pointerId) && travelled < 8 && event.type === 'pointerup' && mode === 'map';
   if (!tapped) return;
+  if (service) {
+    let hit = null;
+    for (const place of institutions) {
+      if (place.group !== service) continue;
+      point.copy(place.position).project(map.camera);
+      const d = Math.hypot((point.x + 1) / 2 * innerWidth - event.clientX, (1 - point.y) / 2 * innerHeight - event.clientY);
+      if (d < 34 && (!hit || d < hit.d)) hit = { d, place };
+    }
+    if (hit) pickPlace(hit.place);
+    return;
+  }
   let best = null;
   for (const { campus, position } of map.pins) {
     if (lens && campus.owner !== lens) continue;
@@ -245,6 +378,7 @@ stage.addEventListener('wheel', (event) => { event.preventDefault(); (mode === '
 
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
+  composer?.setSize(innerWidth, innerHeight);
   for (const camera of [map.camera, walker.camera]) { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
   // Keep the picked place clear of the panel that covers part of the screen.
   const wide = innerWidth > 760;
@@ -259,11 +393,12 @@ function frame(now) {
   if (document.hidden || mode === 'loading') return;
   if (mode === 'world') {
     walker.update(dt);
-    renderer.render(world.scene, walker.camera);
-    layout(placeItems(), walker.camera, 7);
+    draw((hall ?? world).scene, walker.camera, hall ? 0 : world.dark);
+    layout(hall ? [] : placeItems(), walker.camera, 6);
+    updateDoor();
   } else {
     map.update(dt);
-    renderer.render(map.scene, map.camera);
+    draw(map.scene, map.camera, 0);
     layout(mapLabels, map.camera, innerWidth < 760 ? 14 : 34);
   }
   if ((beat += dt) > 1) { beat = 0; writeLink(); }
@@ -285,12 +420,17 @@ async function start() {
   $('place-search').addEventListener('input', drawPlaces);
   $('open-places').addEventListener('click', () => { $('places').hidden = !$('places').hidden; if (!$('places').hidden) drawPlaces(); });
   $('reset').addEventListener('click', () => { const was = current; saved.set(null); showMap(was); });
-  $('title').addEventListener('click', () => { if (mode === 'world') walker.place(...world.start, 0); else pick(null); });
+  $('title').addEventListener('click', () => { if (mode === 'world') { leaveHall(); walker.place(...world.start, 0); } else pick(null); });
   addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
     if (mode === 'world') $('places').hidden = true;
     else pick(null);
   });
+  institutions = directory.institutions.map((i, index) => ({ ...i, index, ...map.locate(i.lon, i.lat) }));
+  for (const [key, { name }] of Object.entries(SERVICES)) if (institutions.some((i) => i.group === key)) $('service').append(new Option(name, key));
+  $('service').addEventListener('change', () => setService($('service').value));
+  $('door').addEventListener('click', useDoor);
+  addEventListener('keydown', (event) => { if (event.code === 'KeyE' && mode === 'world' && !$('door').hidden && !event.target.matches?.('input')) useDoor(); });
   addEventListener('resize', resize);
   const globe = import.meta.env.VITE_GLOBE_URL;
   if (globe) { $('special').href = globe; $('special').hidden = false; }
@@ -300,8 +440,9 @@ async function start() {
 
   const link = readLink();
   const campus = link.campus || campuses.find((c) => c.id === saved.get());
-  if (campus?.summary) await enter(campus, link.at);
+  if (campus?.summary?.buildings > 4) await enter(campus, link.at);
   else { showMap(link.campus || null); status(); }
   requestAnimationFrame(frame);
 }
 start().catch((error) => { console.error(error); status('The app did not load. Refresh to try again.'); });
+if (import.meta.env.DEV) window.campus = { get world() { return world; }, get walker() { return walker; }, get sections() { return sections; }, get campuses() { return campuses; }, get institutions() { return institutions; }, goTo, enter, useDoor, updateDoor, pick, setService, pickPlace };

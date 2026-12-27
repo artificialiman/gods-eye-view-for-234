@@ -146,6 +146,8 @@ export function createMap({ nigeria, campuses }) {
   const stems = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.06, 1.6, 5).translate(0, 0.8, 0), new THREE.MeshLambertMaterial({ color: '#fff3dc' }), pins.length);
   scene.add(heads, stems);
 
+  let marks = null;
+  let place = null;
   const camera = new THREE.PerspectiveCamera(38, 1, 1, 700);
   const home = () => ({ x: 0, z: 6, distance: Math.max(128, 118 / Math.min(1.25, camera.aspect)), tilt: 0.92 });
   const view = home();
@@ -169,10 +171,31 @@ export function createMap({ nigeria, campuses }) {
   return {
     scene, camera, pins,
     get picked() { return picked; },
-    get lens() { return lens; },
+    get place() { return place; },
+    /** Where a longitude and latitude stand on the map, and in which state. */
+    locate(lon, lat) {
+      const [x, y] = project(lon, lat);
+      const tile = hexAt(x, y);
+      return { position: new THREE.Vector3(x, (tile?.height ?? 1.2) + 1.1, -y), state: tile ? states[tile.state] : '' };
+    },
+    /** Show one kind of institution in place of the campuses; null brings them back. */
+    setService(list, tint) {
+      marks?.removeFromParent();
+      marks = null;
+      heads.visible = stems.visible = !list;
+      if (!list) return;
+      marks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.34, 0.1, 0.8, 6), new THREE.MeshLambertMaterial({ color: tint }), list.length);
+      list.forEach((item, i) => marks.setMatrixAt(i, matrix.makeTranslation(item.position.x, item.position.y - 0.6, item.position.z)));
+      scene.add(marks);
+    },
+    focus(item) {
+      place = item;
+      Object.assign(goal, { x: item.position.x, z: item.position.z, distance: 26, tilt: 0.78 });
+    },
     setLens,
     pick(campus) {
       picked = campus;
+      place = null;
       if (!campus) return;
       const pin = pins.find((p) => p.campus === campus);
       Object.assign(goal, { x: pin.position.x, z: pin.position.z, distance: 34, tilt: 0.78 });

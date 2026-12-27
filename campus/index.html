@@ -22,6 +22,7 @@
 
   <section id="finder" class="panel glass map-only" aria-label="Find your campus">
     <label class="field"><svg><use href="#i-find" /></svg><input id="search" type="search" placeholder="Campus or state" autocomplete="off" aria-label="Campus or state" /></label>
+    <select id="service" class="pick" aria-label="Show"><option value="">Universities</option></select>
     <div id="lens" class="lens" role="group" aria-label="Ownership"></div>
     <ul id="results" class="list"></ul>
   </section>
@@ -32,6 +33,8 @@
     <label class="field"><svg><use href="#i-find" /></svg><input id="place-search" type="search" placeholder="Place" autocomplete="off" aria-label="Place" /></label>
     <ul id="place-list" class="list"></ul>
   </section>
+
+  <button id="door" class="door glass world-only" type="button" hidden><span id="door-name"></span> <kbd>E</kbd></button>
 
   <div id="stick" class="world-only" aria-hidden="true"><i></i></div>
   <p id="keys" class="keys world-only">WASD or arrows to walk · Shift to run · drag to look</p>
