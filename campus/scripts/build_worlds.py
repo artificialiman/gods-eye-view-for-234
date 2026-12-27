@@ -91,10 +91,23 @@ def institutions(source, folder):
 def cut(source, campuses, folder):
     """Keep only the ground around the campuses, then cut each one from that."""
     boxes = [[c["lon"] - BOX, c["lat"] - BOX, c["lon"] + BOX, c["lat"] + BOX] for c in campuses]
+    # Neighbouring campuses overlap, and overlapping polygons cancel out, so the
+    # ground is laid as separate strips of a grid.
+    step, cells = 0.015, set()
+    for w, south, e, n in boxes:
+        for row in range(math.floor(south / step), math.ceil(n / step)):
+            cells |= {(row, column) for column in range(math.floor(w / step), math.ceil(e / step))}
+    strips = []
+    for row, column in sorted(cells):
+        if strips and strips[-1][0] == row and strips[-1][2] == column:
+            strips[-1][2] += 1
+        else:
+            strips.append([row, column, column + 1])
+    rings = [[[[round(x * step, 6), round(y * step, 6)] for x, y in
+               ((c0, r), (c1, r), (c1, r + 1), (c0, r + 1), (c0, r))]] for r, c0, c1 in strips]
     area = folder / "all.geojson"
-    area.write_text(json.dumps({"type": "Feature", "properties": {}, "geometry": {
-        "type": "MultiPolygon",
-        "coordinates": [[[[w, s], [e, s], [e, n], [w, n], [w, s]]] for w, s, e, n in boxes]}}))
+    area.write_text(json.dumps({"type": "Feature", "properties": {},
+                                "geometry": {"type": "MultiPolygon", "coordinates": rings}}))
     small = folder / "small.osm.pbf"
     run("osmium", "extract", "--strategy", "smart", "-p", area, source, "-o", small)
     for i in range(0, len(campuses), 12):
