@@ -196,3 +196,8 @@ body:not([data-layer='3d'])[data-view='world'] :is(#labels, .credit) { display: 
 .parts { display: inline-flex; gap: 20px; margin: 0 0 16px; }
 .parts button { padding: 6px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--soft); font-weight: 600; cursor: pointer; }
 .parts button[aria-pressed='true'] { color: var(--ink); border-color: var(--state); }
+.sponsor { border-bottom: 1px solid rgb(255 240 218 / 0.14); }
+.sponsor summary { display: flex; justify-content: space-between; gap: 12px; padding: 13px 0; font-weight: 600; cursor: pointer; list-style: none; }
+.sponsor summary::-webkit-details-marker { display: none; }
+.sponsor summary em { font-style: normal; font-weight: 400; color: var(--soft); font-variant-numeric: tabular-nums; }
+.sponsor .offer { border: 0; padding-top: 2px; }

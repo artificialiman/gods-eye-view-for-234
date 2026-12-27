@@ -1,4 +1,4 @@
-"""Check campus/public/data/bienvenue/opportunities.json; fail with a list of what to fix.
+"""Check the listings in campus/public/data/bienvenue; fail with a list of what to fix.
 
 Every listing needs a real organiser, an https link and a source. The list goes
 stale by itself, so it also fails when it was last checked over 30 days ago or
@@ -11,16 +11,16 @@ import pathlib
 import sys
 
 DATA = pathlib.Path(__file__).resolve().parent.parent / "public" / "data"
-KINDS = {"placement", "scholarship", "loan", "funding", "training"}
+KINDS = {"placement", "scholarship", "graduate", "loan", "funding", "training"}
 
 
 def problems(today):
-    book = json.loads((DATA / "bienvenue" / "opportunities.json").read_text(encoding="utf-8"))
+    books = [(name, json.loads((DATA / "bienvenue" / name).read_text(encoding="utf-8"))) for name in ("opportunities.json", "diplomax.json")]
     campuses = json.loads((DATA / "campuses.json").read_text(encoding="utf-8"))
     at = campuses["fields"].index("state")
     states = {row[at] for row in campuses["rows"]}
     seen, live = set(), 0
-    for row in book["rows"]:
+    for row in (row for _, book in books for row in book["rows"]):
         name = row.get("id", "a listing with no id")
         for field in ("id", "kind", "title", "by", "who", "url", "source"):
             if not row.get(field):
@@ -40,9 +40,10 @@ def problems(today):
         if opens and closes and closes < opens:
             yield f"{name}: closes before it opens"
         live += not closes or closes >= today
-    age = (today - datetime.date.fromisoformat(book["checked"])).days
-    if age > 30:
-        yield f"last checked {age} days ago; check each source and update \"checked\""
+    for name, book in books:
+        age = (today - datetime.date.fromisoformat(book["checked"])).days
+        if age > 30:
+            yield f"{name}: last checked {age} days ago; check each source and update \"checked\""
     if live < 3:
         yield f"only {live} listings are still open"
 

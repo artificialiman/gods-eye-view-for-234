@@ -18,6 +18,7 @@ Nigerian university campuses in 3D. The front page is the campus world; the map 
 | Speed test | `public/probe.bin`, 100 KB, on opening, every 10 minutes, on a network change, or when pressed |
 | Speed bands | Slow under 1 Mbps, fair under 5, good from 5 |
 | Bienvenue | `src/bienvenue/`; listings in `public/data/bienvenue/opportunities.json` |
+| Diplomax calls | `python3 campus/scripts/collect_diplomax.py <calls.json>` writes `public/data/bienvenue/diplomax.json` |
 | Rules | `handoff/INVARIANTS.md` |
 
 ## Run

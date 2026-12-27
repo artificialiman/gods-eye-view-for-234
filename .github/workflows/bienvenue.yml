@@ -7,7 +7,7 @@ on:
     - cron: '0 6 * * 1' # Mondays, 7 AM in Lagos
   push:
     paths:
-      - campus/public/data/bienvenue/opportunities.json
+      - campus/public/data/bienvenue/**
       - campus/scripts/check_opportunities.py
 
 permissions:

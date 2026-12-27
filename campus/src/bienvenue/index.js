@@ -8,12 +8,12 @@
  *   setHome(state)      saves the home state
  *   redraw()            asks the host to draw again
  */
-import { KINDS, daysTo, loadListings } from './listings.js';
+import { KINDS, SPONSORED, daysTo, loadListings } from './listings.js';
 import { STEPS, record, stepOf } from './record.js';
 import { servicesOf } from './services.js';
 
 export const NAME = 'Bienvenue';
-const PARTS = { opportunities: 'Opportunities', services: 'Services' };
+const PARTS = { opportunities: 'Opportunities', sponsors: 'Sponsors', services: 'Services' };
 const day = (date) => new Intl.DateTimeFormat('en-NG', { timeZone: 'Africa/Lagos', day: 'numeric', month: 'long', year: 'numeric' }).format(Date.parse(date) + 432e5);
 
 export function createBienvenue({ make, icon, notice, offices, visit, setHome, redraw }) {
@@ -23,10 +23,11 @@ export function createBienvenue({ make, icon, notice, offices, visit, setHome, r
   const title = (text) => make('h2', { textContent: text });
 
   // ---- Opportunities ---------------------------------------------------
-  function dates({ opens, closes }) {
+  function dates({ opens, closes, expected }) {
     if (closes && daysTo(closes) < 0) return ['Closed', 'gone'];
     if (opens && daysTo(opens) > 0) return [`Opens ${day(opens)}`, ''];
     if (!closes) return [opens ? 'Open; no closing date published' : 'No dates published', ''];
+    if (expected) return [`Expected to close ${day(closes)}; not announced yet`, ''];
     const left = daysTo(closes);
     return [`Closes ${day(closes)} · ${left === 0 ? 'today' : left === 1 ? 'tomorrow' : `${left} days left`}`, left <= 7 ? 'soon' : ''];
   }
@@ -40,12 +41,13 @@ export function createBienvenue({ make, icon, notice, offices, visit, setHome, r
     });
     return make('article', { className: 'offer' },
       make('h3', { textContent: row.title }),
-      make('p', { className: 'by', textContent: [row.by, row.where].filter(Boolean).join(' · ') }),
+      make('p', { className: 'by', textContent: [SPONSORED.has(row.kind) ? `Sponsor: ${row.by}` : row.by, row.where].filter(Boolean).join(' · ') }),
       row.who ? make('p', { textContent: row.who }) : null,
       make('p', { className: `dates ${state}`, textContent: text }),
       make('div', { className: 'does' }, state === 'gone' ? null : link('Apply', row.url), step,
         row.source && row.source !== row.url ? make('a', { className: 'source', href: row.source, target: '_blank', rel: 'noopener', textContent: 'Source' }) : null));
   }
+  const isOpen = (row, zones) => (!row.closes || daysTo(row.closes) >= 0) && (!row.states?.length || row.states.some((s) => zones.includes(s)));
   function opportunities({ campus, institutions, campuses, home: homeState }) {
     const states = [...new Set(campuses.map((c) => c.state))].sort();
     const home = make('select', { className: 'pick' }, new Option('Same as school', ''), ...states.map((s) => new Option(s, s)));
@@ -56,7 +58,7 @@ export function createBienvenue({ make, icon, notice, offices, visit, setHome, r
     const mine = Object.values(book).sort((a, b) => b.steps.at(-1)[1] - a.steps.at(-1)[1]);
     const order = (row) => (row.opens && daysTo(row.opens) > 0 ? 5e3 + daysTo(row.opens) : row.closes ? daysTo(row.closes) : 1e4);
     const open = listings.rows
-      .filter((row) => !book[row.id] && (!row.closes || daysTo(row.closes) >= 0) && (!row.states?.length || row.states.some((s) => zones.includes(s))))
+      .filter((row) => !book[row.id] && isOpen(row, zones))
       .sort((a, b) => order(a) - order(b));
     const far = (i) => Math.hypot((i.lon - campus.lon) * 109.9, (i.lat - campus.lat) * 110.57);
     const nearby = ['scholarship', 'loan', 'startup', 'agency'].flatMap((group) => {
@@ -79,6 +81,24 @@ export function createBienvenue({ make, icon, notice, offices, visit, setHome, r
     ];
   }
 
+  // ---- Sponsors: who pays for what is open now ------------------------------
+  function sponsors({ campus, home }) {
+    const book = record.all(), by = new Map();
+    for (const row of listings.rows) {
+      if (!SPONSORED.has(row.kind) || !isOpen(row, [campus.state, home])) continue;
+      if (!by.has(row.by)) by.set(row.by, []);
+      by.get(row.by).push(row);
+    }
+    if (!by.size) return [note('Listings did not load. Check the connection.')];
+    return [note('The organisations that fund these opportunities. Being listed does not mean they are partners of this app.'),
+      ...[...by].sort(([a], [b]) => a.localeCompare(b)).map(([name, rows]) => {
+        const more = make('details', { className: 'sponsor' }, make('summary', {}, make('span', { textContent: name }), make('em', { textContent: rows.length })));
+        // Drawn when opened, so a long list stays light.
+        more.addEventListener('toggle', () => { if (more.open && more.children.length === 1) more.append(...rows.map((row) => listing(row, book[row.id]))); });
+        return more;
+      })];
+  }
+
   // ---- Services on campus ------------------------------------------------
   function services({ places, campus }) {
     const groups = servicesOf(places);
@@ -91,12 +111,12 @@ export function createBienvenue({ make, icon, notice, offices, visit, setHome, r
 
   /** The nodes to show for { campus, places, institutions, campuses, home }. */
   return async function view(place) {
-    if (!listings?.checked) listings = await loadListings();
+    if (!listings?.complete) listings = await loadListings();
     const parts = make('nav', { className: 'parts', ariaLabel: NAME }, ...Object.entries(PARTS).map(([key, name]) => {
       const each = make('button', { type: 'button', onclick: () => { part = key; redraw(); } }, name);
       each.setAttribute('aria-pressed', String(key === part));
       return each;
     }));
-    return [parts, ...{ opportunities, services }[part](place)];
+    return [parts, ...{ opportunities, sponsors, services }[part](place)];
   };
 }
