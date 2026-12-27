@@ -187,7 +187,7 @@ const turf = () => {
   return texture;
 };
 // Names typed all in small letters on the map read as names here.
-const titled = (name) => (name && (name === name.toLowerCase() || (name.length > 12 && name === name.toUpperCase())) ? name.toLowerCase().replace(/(^|[\s(])([a-z])/g, (_, gap, letter) => gap + letter.toUpperCase()).replace(/ (Of|And|For|The|In) /g, (w) => w.toLowerCase()) : name.replace(/ (Of|And) /g, (w) => w.toLowerCase()));
+export const titled = (name) => (name && (name === name.toLowerCase() || (name.length > 12 && name === name.toUpperCase())) ? name.toLowerCase().replace(/(^|[\s(])([a-z])/g, (_, gap, letter) => gap + letter.toUpperCase()).replace(/ (Of|And|For|The|In) /g, (w) => w.toLowerCase()) : name.replace(/ (Of|And) /g, (w) => w.toLowerCase()));
 
 function heightOf(mapped, size, random, code) {
   if (mapped) return mapped / 10;
@@ -675,7 +675,7 @@ export function createWorld(data, { touch, renderer }) {
   stars.userData.far = true;
   scene.add(stars);
 
-  const pmrem = new THREE.PMREMGenerator(renderer);
+  const pmrem = renderer && new THREE.PMREMGenerator(renderer);
   let environment = null, lastHour = -9, dark = 0;
   const day = new THREE.Color('#bcd6e4'), dusk = new THREE.Color('#e0a17a'), night = new THREE.Color('#131c33');
   const highDay = new THREE.Color('#2f7fc4'), highDusk = new THREE.Color('#4d5f93'), highNight = new THREE.Color('#050913');
@@ -696,7 +696,7 @@ export function createWorld(data, { touch, renderer }) {
     zenith.value.copy(highNight).lerp(highDusk, THREE.MathUtils.smoothstep(rise, -0.3, 0.05)).lerp(highDay, THREE.MathUtils.smoothstep(rise, 0.02, 0.4));
     halo.value.set(rise < 0.3 ? '#ff9a55' : '#fff0cf').multiplyScalar(THREE.MathUtils.smoothstep(rise, -0.15, 0.1));
     way.value.set(Math.cos(angle), rise, 0.42).normalize();
-    {
+    if (pmrem) {
       const only = new THREE.Scene();
       only.add(dome);
       environment?.dispose();
@@ -737,7 +737,7 @@ export function createWorld(data, { touch, renderer }) {
       for (const cloud of clouds) cloud.position.x = cloud.position.x > 3000 ? -3000 : cloud.position.x + 0.03;
     },
     dispose() {
-      environment?.dispose(); pmrem.dispose();
+      environment?.dispose(); pmrem?.dispose();
       scene.traverse((o) => {
         o.geometry?.dispose();
         for (const key of ['map', 'emissiveMap']) o.material?.[key]?.dispose();

@@ -9,8 +9,12 @@ import { SERVICES, OWNERS, loadDirectory, loadWorld } from './data.js';
 import { createMap } from './map.js';
 import { createWorld } from './world.js';
 import { createHall } from './hall.js';
-import { structure } from './structure.js';
+import { homeOf, structure } from './structure.js';
 import { createWalker } from './walker.js';
+import { createCamera } from './camera.js';
+import { snaps } from './snaps.js';
+import { COURSES, LAYERS, layerFor, profile } from './profile.js';
+import { say, watchNetwork } from './network.js';
 
 const $ = (id) => document.getElementById(id);
 const touch = matchMedia('(pointer: coarse)').matches;
@@ -33,20 +37,20 @@ const icon = (name) => {
 const dot = (owner) => { const node = make('span', { className: 'dot' }); node.style.setProperty('--c', OWNERS[owner].color); return node; };
 const status = (text = '') => { $('status').textContent = text; };
 
-let renderer;
+// Without 3D the campus still works: places, timeline and camera need no drawing.
+let renderer = null;
 try {
   renderer = new THREE.WebGLRenderer({ canvas: $('stage'), antialias: !touch, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.5 : 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = !touch;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 } catch (error) {
-  status('This browser cannot draw 3D. Turn on hardware acceleration, or open the page in another browser.');
-  throw error;
+  console.warn('No 3D on this device', error);
 }
-renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.5 : 2));
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.shadowMap.enabled = !touch;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 // Contact shading and night glow on desktop; phones draw the scene directly.
-const plain3d = touch || new URLSearchParams(location.search).has('plain');
+const plain3d = !renderer || touch || new URLSearchParams(location.search).has('plain');
 const composer = plain3d ? null : new EffectComposer(renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 }));
 let passes = null;
 function draw(scene, camera, glow) {
@@ -78,7 +82,7 @@ function draw(scene, camera, glow) {
 
 let map, walker, sections = [], hall = null, near = null, outside = null, institutions = [], service = '';
 let world = null, current = null, campuses = [], lens = '';
-let mode = 'loading';
+let mode = 'loading', layer = '3d', camera = null;
 
 function setMode(next) {
   mode = next;
@@ -228,9 +232,108 @@ function pick(campus, { quiet = false } = {}) {
     ready && s.buildings < 25 ? make('p', { className: 'note', textContent: 'Few buildings here are on OpenStreetMap yet.' }) : null,
     ready && !s.outlined ? make('p', { className: 'note', textContent: 'Campus boundary is estimated.' }) : null,
     campus.approx ? make('p', { className: 'note', textContent: 'Location is approximate.' }) : null,
-    make('button', { type: 'button', className: 'enter', disabled: !ready, onclick: () => enter(campus) }, ready ? 'Enter campus' : 'Not mapped yet', icon('go')),
+    make('button', { type: 'button', className: 'enter', disabled: !ready, onclick: () => (profile.get() ? enter(campus) : join(campus)) }, ready ? 'Enter campus' : 'Not mapped yet', icon('go')),
   );
   if (!quiet && !touch) $('card').querySelector('.enter').focus({ preventScroll: true });
+}
+
+// ---- Onboarding: the answers choose the campus, the start and the layer ---
+function join(campus) {
+  const known = profile.get();
+  const course = make('input', { name: 'course', autocomplete: 'off', maxLength: 90, required: true, value: known?.course ?? '' });
+  course.setAttribute('list', 'courses');
+  const opens = layerFor(known);
+  const form = make('form', { className: 'join', onsubmit: (event) => {
+    event.preventDefault();
+    profile.set({ campus: campus.id, course: course.value.trim(), opens: new FormData(form).get('opens') });
+    enter(campus);
+  } },
+    make('label', { className: 'ask' }, 'Course of study', course),
+    make('datalist', { id: 'courses' }, ...COURSES.map((name) => new Option(name, name))),
+    make('fieldset', {}, make('legend', { textContent: 'Open on' }), ...Object.entries(LAYERS).map(([key, name]) => make('label', {},
+      make('input', { type: 'radio', name: 'opens', value: key, checked: key === opens }), name))),
+    make('button', { className: 'enter' }, 'Enter campus', icon('go')));
+  document.body.classList.add('picked');
+  $('card').hidden = false;
+  fill($('card'),
+    make('button', { type: 'button', className: 'act close', ariaLabel: 'Close', onclick: () => pick(campus) }, icon('close')),
+    make('div', {}, make('h1', { textContent: campus.label }), make('p', { className: 'where' }, dot(campus.owner), campus.name)), form);
+  if (!touch) course.focus({ preventScroll: true });
+}
+
+// ---- Layers: 3D, timeline, camera ----------------------------------------
+function setLayer(next) {
+  if (next === '3d' && !renderer) next = 'timeline';
+  layer = next;
+  document.body.dataset.layer = next;
+  for (const button of $('layers').children) button.setAttribute('aria-pressed', String(button.value === next));
+  if (next === 'camera') { listSnapPlaces(); camera.start(); } else camera.stop();
+  if (next === 'timeline' && current) drawTimeline();
+}
+function listSnapPlaces() {
+  const from = at();
+  const steps = (p) => Math.min(...[p, p.door ?? p].map(({ x, y }) => Math.hypot(x - from.x, y - from.y)));
+  const near = [...world.places].sort((a, b) => steps(a) - steps(b));
+  $('snap-place').replaceChildren(...near.map((place) => new Option(place.name, world.places.indexOf(place))), new Option('Somewhere else on campus', ''));
+}
+async function keepSnap(blob) {
+  const place = world.places[$('snap-place').value || -1];
+  await snaps.add({ campus: current.id, time: Date.now(), place: place?.name ?? '', x: place?.x, y: place?.y, blob });
+  setLayer('timeline');
+}
+const when = new Intl.DateTimeFormat('en-NG', { timeZone: 'Africa/Lagos', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+let shown = [], drawing = 0;
+async function drawTimeline() {
+  const turn = ++drawing, campus = current, me = profile.get();
+  let kept = [], failed = false;
+  try { kept = await snaps.of(campus.id); } catch { failed = true; }
+  if (turn !== drawing || current !== campus) return;
+  shown.forEach((url) => URL.revokeObjectURL(url));
+  shown = [];
+  const mine = me?.campus === campus.id ? me : null;
+  const moments = kept.map((snap) => {
+    const url = URL.createObjectURL(snap.blob);
+    shown.push(url);
+    const place = world.places.find((p) => p.name === snap.place && p.x === snap.x && p.y === snap.y) ?? world.places.find((p) => p.name === snap.place);
+    return make('article', { className: 'moment' },
+      make('img', { src: url, alt: snap.place ? `Snapshot at ${snap.place}` : 'Snapshot' }),
+      make('div', {}, make('h3', { textContent: snap.place || campus.label }), make('time', { textContent: when.format(snap.time) })),
+      make('div', { className: 'does' },
+        place && renderer ? make('button', { type: 'button', className: 'act', onclick: () => { goTo(place); setLayer('3d'); } }, 'See in 3D', icon('go')) : null,
+        make('button', { type: 'button', className: 'act', onclick: async () => { await snaps.remove(snap.id); drawTimeline(); } }, 'Delete')));
+  });
+  const far = (i) => Math.hypot((i.lon - campus.lon) * 109.9, (i.lat - campus.lat) * 110.57);
+  const offers = ['scholarship', 'loan', 'startup', 'agency'].flatMap((group) => {
+    const rows = institutions.filter((i) => i.group === group).sort((a, b) => far(a) - far(b)).slice(0, 4);
+    return rows.length ? [make('h3', { textContent: SERVICES[group].name }), make('ul', { className: 'list' }, ...rows.map((i) => make('li', {},
+      make('a', { href: `https://www.openstreetmap.org/?mlat=${i.lat}&mlon=${i.lon}#map=18/${i.lat}/${i.lon}`, target: '_blank', rel: 'noopener' },
+        make('span', { textContent: i.name }), make('em', { textContent: `${Math.round(far(i))} km` }), make('small', { textContent: i.state })))))] : [];
+  });
+  fill($('timeline'),
+    make('header', {}, make('div', {}, make('h1', { textContent: campus.name }),
+      make('p', { textContent: mine ? [mine.course, homeOf(mine.course, world.places)?.name].filter(Boolean).join(' · ') : '' })),
+      make('button', { type: 'button', className: 'act', onclick: () => { const was = current; showMap(was); join(was); } }, mine ? 'Edit' : me ? 'Make this my campus' : 'Add your course')),
+    make('section', {}, make('h2', { textContent: 'Snapshots' }),
+      failed ? make('p', { className: 'note', textContent: 'This browser blocks storage, so snapshots cannot be kept.' })
+        : make('p', { className: 'note', textContent: moments.length ? 'Kept on this device only.' : 'None yet. Snapshots you keep stay on this device.' }),
+      ...moments),
+    make('section', {}, make('h2', { textContent: 'Opportunities, nearest first' }), ...offers));
+}
+
+// ---- Network ----------------------------------------------------------
+let noticeEnds;
+function notice(text, band) {
+  $('notice').textContent = text;
+  $('notice').dataset.band = band;
+  clearTimeout(noticeEnds);
+  noticeEnds = setTimeout(() => { $('notice').textContent = ''; }, 6000);
+}
+function showSpeed({ band, mbps, delay }) {
+  const text = band === 'off' ? 'Offline' : say(mbps);
+  $('network').dataset.band = band;
+  $('speed').textContent = text;
+  $('network').title = band === 'off' ? 'No connection' : `${text}, ${delay} ms delay. Press to measure again.`;
+  $('network').ariaLabel = `Network speed: ${text}`;
 }
 
 // ---- World -------------------------------------------------------------
@@ -262,8 +365,14 @@ async function enter(campus, at) {
   drawPlaces();
   resize();
   status();
+  const mine = profile.get()?.campus === campus.id ? profile.get() : null;
+  // Without a link to an exact spot, begin where the student's course is taught.
+  const home = !at && mine && homeOf(mine.course, world.places);
+  if (home) goTo(home);
+  setLayer(at ? '3d' : layerFor(profile.get()));
 }
 function showMap(campus = null) {
+  setLayer('3d');
   walker.leave();
   hall?.dispose();
   hall = null;
@@ -399,7 +508,7 @@ stage.addEventListener('pointercancel', release);
 stage.addEventListener('wheel', (event) => { event.preventDefault(); (mode === 'world' ? walker : map)?.zoom(Math.exp(event.deltaY * 0.0012)); }, { passive: false });
 
 function resize() {
-  renderer.setSize(innerWidth, innerHeight, false);
+  renderer?.setSize(innerWidth, innerHeight, false);
   composer?.setSize(innerWidth, innerHeight);
   for (const camera of [map.camera, walker.camera]) { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
   // Keep the picked place clear of the panel that covers part of the screen.
@@ -412,7 +521,8 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  if (document.hidden || mode === 'loading') return;
+  if (document.hidden || mode === 'loading' || !renderer) return;
+  if (mode === 'world' && layer !== '3d') return;
   if (mode === 'world') {
     walker.update(dt);
     draw((hall ?? world).scene, walker.camera, hall ? 0 : world.dark);
@@ -432,6 +542,8 @@ async function start() {
   campuses = directory.campuses;
   map = createMap(directory);
   walker = createWalker($('stick'));
+  camera = createCamera({ $, status: notice, keep: keepSnap });
+  for (const button of $('layers').children) button.addEventListener('click', () => { if (button.value !== layer) setLayer(button.value); });
   mapLabels = mapItems();
   for (const [key, owner] of Object.entries(OWNERS)) {
     const button = make('button', { type: 'button', value: key, onclick: () => setLens(key) }, dot(key), owner.name);
@@ -442,7 +554,7 @@ async function start() {
   $('place-search').addEventListener('input', drawPlaces);
   $('open-places').addEventListener('click', () => { $('places').hidden = !$('places').hidden; if (!$('places').hidden) drawPlaces(); });
   $('reset').addEventListener('click', () => { const was = current; saved.set(null); showMap(was); });
-  $('title').addEventListener('click', () => { if (mode === 'world') { leaveHall(); walker.place(...world.start); } else pick(null); });
+  $('title').addEventListener('click', () => { if (mode === 'world') { leaveHall(); walker.place(...world.start); setLayer('3d'); } else pick(null); });
   addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
     if (mode === 'world') $('places').hidden = true;
@@ -452,7 +564,7 @@ async function start() {
   for (const [key, { name }] of Object.entries(SERVICES)) if (institutions.some((i) => i.group === key)) $('service').append(new Option(name, key));
   $('service').addEventListener('change', () => setService($('service').value));
   $('door').addEventListener('click', useDoor);
-  addEventListener('keydown', (event) => { if (event.code === 'KeyE' && mode === 'world' && !$('door').hidden && !event.target.matches?.('input')) useDoor(); });
+  addEventListener('keydown', (event) => { if (event.code === 'KeyE' && mode === 'world' && layer === '3d' && !$('door').hidden && !event.target.matches?.('input')) useDoor(); });
   addEventListener('resize', resize);
   const globe = import.meta.env.VITE_GLOBE_URL;
   if (globe) { $('special').href = globe; $('special').hidden = false; }
@@ -461,10 +573,19 @@ async function start() {
   tick();
 
   const link = readLink();
-  const campus = link.campus || campuses.find((c) => c.id === saved.get());
+  const campus = link.campus || campuses.find((c) => c.id === profile.get()?.campus) || campuses.find((c) => c.id === saved.get());
   if (campus?.summary?.buildings > 4) await enter(campus, link.at);
   else { showMap(link.campus || null); status(); }
   requestAnimationFrame(frame);
+  if (!renderer) {
+    $('layers').querySelector('[value="3d"]').disabled = true;
+    notice('This browser cannot draw 3D. Timeline and camera still work.', 'fair');
+  }
+  if (import.meta.env.PROD && 'serviceWorker' in navigator)
+    navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(({ active }) => active.postMessage({ save: [location.origin + location.pathname, ...performance.getEntriesByType('resource').map((entry) => entry.name)] })).catch(() => { /* works online only */ });
+  // Measured last, so the test never competes with the campus for the line.
+  const again = watchNetwork({ show: showSpeed, notice });
+  $('network').addEventListener('click', () => { $('speed').textContent = '…'; again(); });
 }
 start().catch((error) => { console.error(error); status('The app did not load. Refresh to try again.'); });
 if (import.meta.env.DEV) window.campus = { get world() { return world; }, get walker() { return walker; }, get sections() { return sections; }, get campuses() { return campuses; }, get institutions() { return institutions; }, goTo, enter, useDoor, updateDoor, pick, setService, pickPlace };

@@ -13,6 +13,11 @@ Nigerian university campuses in 3D. The front page is the campus world; the map 
 | Sun position | Hour in Lagos (WAT, UTC+1) |
 | Direct link | `#campus=futa&at=x,y,yaw` |
 | Hour override | `?hour=20` |
+| Layers | 3D (default), Timeline, Camera |
+| Signup | Course of study, kept on the device |
+| Speed test | `public/probe.bin`, 100 KB, on opening, every 10 minutes, on a network change, or when pressed |
+| Speed bands | Slow under 1 Mbps, fair under 5, good from 5 |
+| Rules | `handoff/INVARIANTS.md` |
 
 ## Run
 

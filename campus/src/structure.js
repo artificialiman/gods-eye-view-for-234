@@ -95,3 +95,24 @@ export function structure(places) {
     if (groups.has(title)) sections.push([title, groups.get(title)]);
   return sections;
 }
+
+/** Where a course is taught on this campus: its department, or else its faculty. */
+export function homeOf(course, places) {
+  const words = stem(course);
+  if (!words.length) return null;
+  // "Science" is in too many names to say which faculty is meant.
+  const telling = words.filter((w) => !/^(scienc|technolog|appli)/.test(w));
+  const shares = (place) => stem(place.name).filter((w) => telling.includes(w)).length;
+  const department = places.filter((p) => DEPARTMENT.test(p.name) && words.every((w) => stem(p.name).includes(w)))
+    .sort((a, b) => a.name.length - b.name.length)[0];
+  if (department) return department;
+  // "Medicine" alone never means the veterinary faculty, nor the reverse.
+  const vet = /veterin/i;
+  const faculties = places.filter((p) => FACULTY.test(p.name) && !HALL.test(p.name) && !DEPARTMENT.test(p.name) && !/librar/i.test(p.name) && vet.test(p.name) === vet.test(course));
+  for (const [discipline, home, not] of HOME) {
+    if (!discipline.test(course)) continue;
+    const match = faculties.find((f) => home.test(f.name) && !not?.test(f.name));
+    if (match) return match;
+  }
+  return faculties.filter(shares).sort((a, b) => shares(b) - shares(a))[0] ?? null;
+}
