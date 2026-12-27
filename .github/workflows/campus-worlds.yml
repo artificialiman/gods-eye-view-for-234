@@ -9,7 +9,7 @@ on:
         description: Wikidata ids; blank for every campus
         default: ''
   push:
-    branches: [cooperate-campus-ng]
+    branches: [main]
     paths:
       - campus/scripts/**
       - .github/workflows/campus-worlds.yml
