@@ -25,8 +25,8 @@ DATA = Path(__file__).resolve().parent.parent / "public" / "data"
 WORLDS = DATA / "worlds"
 BOX = 0.045            # degrees read around a campus's listed point
 SEARCH_M = 3000        # how far from the listed point the campus may be mapped
-RADIUS_M = (450, 900)  # smallest and largest world
-MAX_BUILDINGS = 1500
+RADIUS_M = (500, 1700)  # smallest and largest world
+MAX_BUILDINGS = 4000
 ROADS = {"trunk": 9, "primary": 9, "secondary": 8, "tertiary": 7, "unclassified": 6,
          "residential": 6, "living_street": 5, "service": 4, "track": 3,
          "pedestrian": 4, "footway": 2, "path": 1.5, "steps": 2, "cycleway": 2}
@@ -34,14 +34,64 @@ STOP = {"university", "of", "the", "federal", "state", "and", "nigeria", "techno
         "science", "college", "education", "agriculture"}
 
 
+INSTITUTIONS = {
+    "exam": ["JAMB", "Jamb", "Joint Admission", "CBT", "Computer Based Test", "Computer-Based Test", "WAEC",
+             "West African Examination", "NECO", "National Examination", "NABTEB"],
+    "hall": ["Convocation", "Graduation"],
+    "agency": ["Universities Commission", "NUC ", "Board for Technical Education", "NBTE", "Colleges of Education",
+               "Ministry of Education", "Universal Basic Education", "UBEC", "SUBEB", "TETFUND", "TETFund", "Tetfund",
+               "Tertiary Education Trust", "Teachers Registration", "NYSC", "Youth Service"],
+    "loan": ["NELFUND", "Nelfund", "Education Loan", "Student Loan"],
+    "scholarship": ["Scholarship", "PTDF", "Petroleum Technology Development"],
+    "startup": ["NITDA", "Information Technology Development", "Corporate Affairs Commission", "SMEDAN",
+                "Small and Medium", "Bank of Industry", "Bank Of Industry", "Innovation Hub", "Creation Hub",
+                "CcHub", "CCHub", "Tech Hub", "Incubat", "Securities and Exchange", "Entrepreneurship"],
+}
+# Names the words above also catch that are something else.
+NOT_INSTITUTION = re.compile(r"\b(street|road|close|avenue|crescent|estate|lodge|junction|bus stop|filling|pharmacy|"
+                             r"quarters|restaurant|hotel|church|mosque|supermarket|neco (?!office)\w+ (store|shop))\b", re.I)
+
+
+def run(*command):
+    subprocess.run([str(part) for part in command], check=True)
+
+
+def institutions(source, folder):
+    """Exam centres, agencies, funders and halls, by the name they carry on the map."""
+    patterns = [f"nwr/name=*{word}*" for group in INSTITUTIONS.values() for word in group]
+    run("osmium", "tags-filter", source, *patterns, "-o", folder / "named.osm.pbf")
+    seen, out = set(), []
+    for tags, kind, lines in features(folder / "named.osm.pbf"):
+        name = tags.get("name", "").strip()
+        group = next((g for g, group_words in INSTITUTIONS.items() if any(w in name + " " for w in group_words)), None)
+        if not group or kind == "line" or NOT_INSTITUTION.search(name) or tags.get("highway") or tags.get("place"):
+            continue
+        west, south, east, north = box_of(lines)
+        lon, lat = (west + east) / 2, (south + north) / 2
+        key = (re.sub(r"\W+", "", name.lower())[:14], round(lon, 2), round(lat, 2))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append([name[:80], group, round(lon, 5), round(lat, 5), kind == "area"])
+    out.sort()
+    return out
+
+
 def cut(source, campuses, folder):
-    """Cut every campus's surroundings out of the country file in one pass."""
-    config = {"directory": str(folder), "extracts": [
-        {"output": f"{c['id']}.osm.pbf",
-         "bbox": [c["lon"] - BOX, c["lat"] - BOX, c["lon"] + BOX, c["lat"] + BOX]} for c in campuses]}
-    path = folder / "extracts.json"
-    path.write_text(json.dumps(config))
-    subprocess.run(["osmium", "extract", "--strategy", "smart", "-c", str(path), str(source)], check=True)
+    """Keep only the ground around the campuses, then cut each one from that."""
+    boxes = [[c["lon"] - BOX, c["lat"] - BOX, c["lon"] + BOX, c["lat"] + BOX] for c in campuses]
+    area = folder / "all.geojson"
+    area.write_text(json.dumps({"type": "Feature", "properties": {}, "geometry": {
+        "type": "MultiPolygon",
+        "coordinates": [[[[w, s], [e, s], [e, n], [w, n], [w, s]]] for w, s, e, n in boxes]}}))
+    small = folder / "small.osm.pbf"
+    run("osmium", "extract", "--strategy", "smart", "-p", area, source, "-o", small)
+    for i in range(0, len(campuses), 12):
+        config = folder / "extracts.json"
+        config.write_text(json.dumps({"directory": str(folder), "extracts": [
+            {"output": f"{c['id']}.osm.pbf", "bbox": box}
+            for c, box in list(zip(campuses, boxes))[i:i + 12]]}))
+        run("osmium", "extract", "--strategy", "complete_ways", "-c", config, small)
 
 
 def features(path):
@@ -106,6 +156,40 @@ def metres(tags):
     return max(1, min(int(levels[0]), 28)) * 3.3 if levels else None
 
 
+CODES = [
+    ("worship", r"chapel|church|mosque|religious|cathedral"),
+    ("hostel", r"hostel|dormitor|hall of residence|\\bhall [a-z0-9]{1,3}\\b|student"),
+    ("library", r"librar"),
+    ("theatre", r"theatre|auditorium|convocation|multipurpose|lecture|arena|event"),
+    ("health", r"clinic|hospital|medical cent|health cent"),
+    ("admin", r"senate|admin|registry|bursary|secretariat|vice.?chancellor|council|office|bank|gate"),
+    ("staff", r"residential|house|detached|quarters|apartments|bungalow|guest"),
+    ("sport", r"stadium|gym|sport|pavilion"),
+    ("academic", r"facult|department|dept|school|college|laborator|\\blab\\b|institute|workshop|studio|centre|center|university|academic"),
+]
+
+
+def code_of(tags):
+    """What a building is, from its name and then its tags; blank when unknown."""
+    for text in (tags.get("name", ""), f"{tags.get('amenity', '')} {tags.get('building', '')}"):
+        for code, pattern in CODES:
+            if re.search(pattern, text, re.I):
+                return code
+    return ""
+
+
+def within(lon, lat, rings):
+    hit = False
+    for ring in rings:
+        j = len(ring) - 1
+        for i, (xi, yi) in enumerate(ring):
+            xj, yj = ring[j]
+            if (yi > lat) != (yj > lat) and lon < (xj - xi) * (lat - yi) / (yj - yi) + xi:
+                hit = not hit
+            j = i
+    return hit
+
+
 def build(campus, found):
     outline = find_campus(campus, found)
     lat0, lon0, radius = campus["lat"], campus["lon"], RADIUS_M[0]
@@ -136,7 +220,7 @@ def build(campus, found):
         return min(math.hypot(line[i], line[i + 1]) for i in range(0, len(line), 2)) / 10
 
     world = {"id": campus["id"], "lat": round(lat0, 6), "lon": round(lon0, 6), "radius": int(radius),
-             "mapped": bool(outline), "buildings": [], "roads": [], "areas": [], "trees": [], "places": []}
+             "mapped": bool(outline), "outline": [flat(ring) for ring in outline or []], "buildings": [], "roads": [], "areas": [], "trees": [], "places": []}
     for tags, kind, lines in found:
         for points in lines:
             line = flat(points)
@@ -153,11 +237,16 @@ def build(campus, found):
                 elif tags.get("waterway") == "river" and len(line) >= 4:
                     world["areas"].append(["river", tags.get("name", "")[:60], line])
             elif tags.get("building", "no") != "no":
+                # Only the university's own buildings: inside its boundary, or
+                # where none is mapped, those that say what they are.
+                code = code_of(tags)
+                if not (within(*points[0], outline) if outline else code and code != "staff"):
+                    continue
                 if line[:2] == line[-2:]:
                     line = line[:-2]
                 if len(line) >= 6:
                     height = metres(tags)
-                    world["buildings"].append([tags.get("name", "")[:60], round(height * 10) if height else 0, line])
+                    world["buildings"].append([tags.get("name", "")[:60], round(height * 10) if height else 0, line, code])
             else:
                 natural, landuse, leisure = tags.get("natural"), tags.get("landuse"), tags.get("leisure")
                 surface = ("water" if natural == "water" or leisure == "swimming_pool"
@@ -212,6 +301,11 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder)
         cut(sys.argv[1], campuses, folder)
+        if not wanted:
+            rows = institutions(sys.argv[1], folder)
+            (DATA / "institutions.json").write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+            for group in INSTITUTIONS:
+                print(group, sum(r[1] == group for r in rows))
         for campus in campuses:
             world = build(campus, features(folder / f"{campus['id']}.osm.pbf"))
             path = WORLDS / f"{campus['id']}.json"
