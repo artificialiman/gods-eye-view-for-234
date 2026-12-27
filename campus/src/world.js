@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { kindOf } from './data.js';
+import { mainGate } from './arrival.js';
 
 /** One campus in 3D. x is east, z is south, 1 unit = 1 metre. */
 const WALLS = ['#e9d9b9', '#f1e8d6', '#d9b98d', '#e6c9a8', '#cfd6cf', '#dcc4ae', '#f4efe4', '#c9a57c'];
@@ -217,13 +218,13 @@ export function createWorld(data, { touch, renderer }) {
   scene.add(hemisphere, sun, sun.target);
 
   const soil = grain(0.86, 1);
-  const ground = new THREE.Mesh(
+  const land = new THREE.Mesh(
     new THREE.CircleGeometry(4200, 64).rotateX(-Math.PI / 2),
     new THREE.MeshLambertMaterial({ map: turf() }),
   );
-  ground.material.map.repeat.set(130, 130);
-  ground.receiveShadow = true;
-  scene.add(ground);
+  land.material.map.repeat.set(130, 130);
+  land.receiveShadow = true;
+  scene.add(land);
 
   const buildings = [];
   const grid = new Map();
@@ -325,7 +326,7 @@ export function createWorld(data, { touch, renderer }) {
   }
 
   const GROUND = { grass: ['#86a653', 0.02], wood: ['#5f8746', 0.03], pitch: ['#5f9c4c', 0.05] };
-  const woods = [];
+  const woods = [], pitches = [];
   for (const [kind, name, flat] of data.areas) {
     const line = pairs(flat);
     if (kind === 'river') { water.ribbon(line, 14, 0.04); continue; }
@@ -334,6 +335,7 @@ export function createWorld(data, { touch, renderer }) {
     if (line.length < 3) continue;
     if (area(line) < 0) line.reverse();
     if (kind === 'water') { water.flat(line, 0.06); continue; }
+    if (kind === 'pitch') pitches.push({ name, line, size: Math.abs(area(line)), middle: centre(line) });
     floor.tint.set(GROUND[kind][0]);
     floor.flat(line, GROUND[kind][1]);
     if (kind === 'wood') woods.push(line);
@@ -463,6 +465,7 @@ export function createWorld(data, { touch, renderer }) {
 
   // Street lights along the wider roads.
   const lamps = [];
+  const gate = mainGate(data);
   for (const [width, , flat] of data.roads) {
     if (width < 4) continue;
     const line = pairs(flat);
@@ -473,7 +476,7 @@ export function createWorld(data, { touch, renderer }) {
       for (; carry < length; carry += 34) {
         const t = carry / length, off = width / 2 + 1.1;
         const x = p[0] + (q[0] - p[0]) * t - ((q[1] - p[1]) / length) * off, y = p[1] + (q[1] - p[1]) * t + ((q[0] - p[0]) / length) * off;
-        if (!hit(x, y, 1) && Math.hypot(x, y) < data.radius && lamps.length < 700) lamps.push([x, y, Math.atan2(-(q[1] - p[1]), -(q[0] - p[0]))]);
+        if (!hit(x, y, 1) && Math.hypot(x, y) < data.radius && !(gate && Math.hypot(x - gate.x, y - gate.y) < 34) && lamps.length < 700) lamps.push([x, y, Math.atan2(-(q[1] - p[1]), -(q[0] - p[0]))]);
       }
       carry -= length;
     }
@@ -487,9 +490,32 @@ export function createWorld(data, { touch, renderer }) {
   scene.add(pole, bulb);
   const pools = Array.from({ length: touch ? 2 : 5 }, () => { const l = new THREE.PointLight('#ffcf8a', 0, 30, 1.6); scene.add(l); return l; });
 
+  /** Nearest free standing spot to a point. */
+  const free = (x, y) => {
+    for (let r = 0; r < 120; r += 2.5)
+      for (let a = 0; a < 6.28; a += r ? Math.max(0.2, 3 / r) : 7) {
+        const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+        if (!hit(px, py, 1.2)) return [px, py];
+      }
+    return [x, y];
+  };
+  // The main sports ground: a stadium, then a sports complex, then the largest pitch.
+  const ground = (() => {
+    const known = [
+      ...buildings.map((b) => ({ name: b.name, middle: b.middle, code: b.code, size: b.size })),
+      ...data.places.filter(([name, type]) => type !== 'shop' && !/\bshop\b/i.test(name)).map(([name, type, x, y]) => ({ name: titled(name), middle: [x / 10, y / 10], code: type, size: 0 })),
+      ...pitches.map((p) => ({ name: p.name, middle: p.middle, code: 'pitch', size: p.size })),
+    ].filter((p) => Math.hypot(...p.middle) < data.radius);
+    const rank = (p) => [/stadium/i.test(p.name), /sports? (complex|cent|ground|hall)|gymnasium|arena/i.test(p.name), p.code === 'pitch', p.code === 'sport'].indexOf(true);
+    const best = known.filter((p) => rank(p) >= 0).sort((a, b) => rank(a) - rank(b) || b.size - a.size)[0];
+    if (!best) return null;
+    const [x, y] = free(...best.middle);
+    return { x, y, name: best.name || 'Sports ground' };
+  })();
+
   // Mapped trees stand where they are; the rest only dress open ground.
   const trees = pairs(data.trees);
-  const open = (x, y) => !hit(x, y, 2.4) && !roadCells.has(`${Math.round(x / 5)},${Math.round(y / 5)}`);
+  const open = (x, y) => !hit(x, y, 2.4) && !pitches.some(({ line }) => inside(x, y, line)) && !(ground && Math.hypot(x - ground.x, y - ground.y) < 13) && !(gate && Math.hypot(x - gate.x, y - gate.y) < 34) && !roadCells.has(`${Math.round(x / 5)},${Math.round(y / 5)}`);
   const extra = touch ? 700 : 2600;
   for (let tries = 0, added = 0; added < extra && tries < extra * 6; tries++) {
     let x, y;
@@ -555,15 +581,6 @@ export function createWorld(data, { touch, renderer }) {
   for (const [name, type, x, y] of data.places) add(titled(name), kindOf(`${name} ${type}`), x / 10, y / 10, 4.5, -1, type);
   for (const [kind, name, flat] of data.areas) if (kind === 'pitch' && name) add(name, 'Sport', ...centre(pairs(flat)), 4);
 
-  /** Nearest free standing spot to a point. */
-  const free = (x, y) => {
-    for (let r = 0; r < 120; r += 2.5)
-      for (let a = 0; a < 6.28; a += r ? Math.max(0.2, 3 / r) : 7) {
-        const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
-        if (!hit(px, py, 1.2)) return [px, py];
-      }
-    return [x, y];
-  };
   const named = places.filter((p) => p.door && (p.kind === 'Learning' || p.kind === 'Place'));
   const roadPoints = data.roads.flatMap(([width, , flat]) => (width >= 3 ? pairs(flat) : []));
   const nearestRoad = roadPoints.reduce((best, p) => {
@@ -718,7 +735,7 @@ export function createWorld(data, { touch, renderer }) {
   }
 
   return {
-    scene, places, buildings, free, setHour,
+    scene, places, buildings, ground, gate, roads: data.roads, free, setHour,
     hit: (x, y, margin) => hit(x, y, margin) || (posts.size > 0 && posts.has(`${Math.round(x / 2)},${Math.round(y / 2)}`)),
     solid: hit,
     get dark() { return dark; },

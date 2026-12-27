@@ -16,6 +16,11 @@ import { snaps } from './snaps.js';
 import { createTimeline } from './timeline.js';
 import { COURSES, LAYERS, layerFor, profile } from './profile.js';
 import { say, watchNetwork } from './network.js';
+import { createFinds } from './finds.js';
+import { createTour } from './tour.js';
+import { FINDS, found, hiddenAt, loadFinds, resultsAt } from './bienvenue/finds.js';
+import { welcomeAt } from './bienvenue/welcome.js';
+import { record } from './bienvenue/record.js';
 
 const $ = (id) => document.getElementById(id);
 const touch = matchMedia('(pointer: coarse)').matches;
@@ -83,6 +88,7 @@ function draw(scene, camera, glow) {
 
 let map, walker, sections = [], hall = null, near = null, outside = null, institutions = [], service = '';
 let world = null, current = null, campuses = [], lens = '';
+let finds = null, tour = null, at3d = null, papers = [], results = [];
 let mode = 'loading', layer = '3d', camera = null, timeline = null;
 
 function setMode(next) {
@@ -153,7 +159,7 @@ function mapItems() {
 let mapLabels = [];
 const placeItems = () => world.places
   .map((place) => ({ place, d: Math.hypot(place.x - walker.x, place.y - walker.y) }))
-  .filter(({ d, place }) => d < 190 && d > (place.door ? 34 : 6))
+  .filter(({ d, place }) => d < 190 && d > (place.door ? 34 : 6) && !(finds.sign && Math.hypot(place.x - finds.sign.x, place.y - finds.sign.y) < 30))
   .sort((a, b) => a.d - b.d)
   .slice(0, 14)
   .map(({ place }) => ({
@@ -302,9 +308,9 @@ function showSpeed({ band, mbps, delay }) {
 // ---- World -------------------------------------------------------------
 async function enter(campus, at) {
   status(`Loading ${campus.label}`);
-  let data;
+  let data, book;
   try {
-    data = await loadWorld(campus.id);
+    [data, book, papers] = await Promise.all([loadWorld(campus.id), loadFinds(), welcomeAt(campus.id)]);
   } catch {
     status('This campus did not load. Check the connection and try again.');
     return showMap(campus);
@@ -317,6 +323,10 @@ async function enter(campus, at) {
   sections = structure(world.places);
   current = campus;
   saved.set(campus.id);
+  const mine = profile.get()?.campus === campus.id ? profile.get() : null;
+  results = resultsAt(campus.id, book);
+  finds = createFinds({ campus, world, halls: world.places.filter((p) => isHall(p) && reachable(p)), rows: hiddenAt(campus.id, book), results, found: found.at(campus.id) });
+  tour = createTour({ campus, world, finds, home: mine && homeOf(mine.course, world.places) });
   setMode('world');
   walker.enter(world, at);
   if (at?.[2] !== undefined) walker.place(at[0], at[1], at[2]);
@@ -328,10 +338,9 @@ async function enter(campus, at) {
   drawPlaces();
   resize();
   status();
-  const mine = profile.get()?.campus === campus.id ? profile.get() : null;
-  // Without a link to an exact spot, begin where the student's course is taught.
-  const home = !at && mine && homeOf(mine.course, world.places);
-  if (home) goTo(home);
+  // Everyone arrives at the main gate, unless a link names an exact spot.
+  $('found').hidden = true;
+  if (!at) { walker.place(tour.begin.x, tour.begin.y, tour.begin.look); walker.look(0, -48); showWelcome(); }
   setLayer(at ? '3d' : layerFor(profile.get()));
 }
 function showMap(campus = null) {
@@ -341,8 +350,9 @@ function showMap(campus = null) {
   hall = null;
   $('door').hidden = true;
   world?.dispose();
-  world = null;
+  world = finds = tour = null;
   current = null;
+  $('guide').hidden = true;
   setMode('map');
   $('title-name').textContent = document.title = 'Cooperate Campus NG';
   relink(location.pathname + location.search);
@@ -376,16 +386,21 @@ function goTo(place) {
 
 // ---- Lecture halls -----------------------------------------------------
 const isHall = (p) => p.door && /lecture|theatre|auditorium|\b[a-z]?lt\b|classroom|facult|depart|convocation|multipurpose|seminar/i.test(p.name);
+// Some doors on the map are shut in by the next building.
+const reachable = ({ door }) => { const [x, y] = world.free(door.x, door.y); return Math.hypot(x - door.x, y - door.y) < 6; };
 function enterHall(place) {
   outside = { x: walker.x, y: walker.y, yaw: walker.yaw, door: place.door };
   walker.leave();
   hall = createHall({ name: place.name, unit: place.unit === 'Shared' ? 'Shared hall' : place.unit, size: Math.min(900, Math.max(180, place.size)) });
   walker.enter(hall);
   walker.place(...hall.start, Math.PI);
+  finds.enter(place, hall);
+  $('found').hidden = true;
 }
 function leaveHall() {
   if (!hall) return;
   walker.leave();
+  finds.leave(hall);
   hall.dispose();
   hall = null;
   const { door } = outside;
@@ -393,12 +408,73 @@ function leaveHall() {
   walker.enter(world);
   walker.place(door.x, door.y, door.look + Math.PI);
 }
+
+// ---- What waits on the way: papers at the gate, finds in halls, results ---
+const linkTo = (text, href) => make('a', { className: 'enter', href, target: '_blank', rel: 'noopener' }, text, icon('go'));
+function showPanel(...nodes) {
+  $('places').hidden = true;
+  $('found').hidden = false;
+  fill($('found'), make('button', { type: 'button', className: 'act close', ariaLabel: 'Close', onclick: () => { $('found').hidden = true; } }, icon('close')), ...nodes);
+}
+function showWelcome() {
+  showPanel(make('h1', { textContent: `Welcome to ${current.label}` }),
+    make('ul', { className: 'papers' }, ...papers.map(({ key, title, by, url }) => make('li', { className: key }, url
+      ? make('a', { href: url, target: '_blank', rel: 'noopener' }, make('span', { textContent: title }), make('small', { textContent: by }))
+      : make('div', {}, make('span', { textContent: title }), make('small', { textContent: 'No free copy found yet' }))))),
+    tour.stop ? make('button', { type: 'button', className: 'enter', onclick: () => { $('found').hidden = true; } }, 'Start tour', icon('go')) : null,
+    make('p', { className: 'note', textContent: `${world.gate?.mapped ? '' : 'Gate position is estimated from the roads. '}Buildings stand where the map puts them; their fronts are not exact.` }));
+}
+function showFind(row) {
+  const keep = make('button', { type: 'button', className: 'act', onclick: () => { keep.textContent = record.set(row, 'saved') ? 'Saved' : 'Not saved: storage is blocked'; keep.disabled = true; } }, 'Save to Bienvenue');
+  showPanel(make('p', { className: 'where', textContent: FINDS[row.kind] }), make('h1', { textContent: row.title }),
+    make('p', { textContent: [row.by, row.where].filter(Boolean).join(' · ') }), make('p', { textContent: row.who }),
+    make('p', { className: 'dates', textContent: row.on ? new Intl.DateTimeFormat('en-NG', { timeZone: 'Africa/Lagos', dateStyle: 'full' }).format(Date.parse(row.on) + 432e5) : row.kind === 'exam' ? 'Test date not published' : 'No closing date published' }),
+    linkTo('Open official page', row.url), keep);
+}
+function showResults() {
+  showPanel(make('h1', { textContent: 'Highlights' }), ...results.map((row) => make('article', { className: 'result' },
+    make('h2', { textContent: row.title }), row.mine ? make('p', { className: 'dates', textContent: `${current.label}: ${row.mine}` }) : null, make('p', { textContent: row.text }),
+    make('p', { className: 'note' }, row.licence ? `Video licence: ${row.licence}. ` : 'Video licence: none yet, so no footage is shown. ', make('a', { href: row.source, target: '_blank', rel: 'noopener', textContent: 'Source' })))));
+}
+function useNear() {
+  const { what, item } = at3d;
+  if (what === 'papers') showWelcome();
+  else if (what === 'board') showResults();
+  else { finds.take(item); found.add(current.id, item.row.id); tour.taken(item.row); showFind(item.row); }
+}
+function goNext() {
+  const { stop } = tour;
+  if (!stop) return;
+  $('found').hidden = true;
+  if (stop.place) { goTo(stop.place); if (stop.hides && Math.hypot(stop.x - walker.x, stop.y - walker.y) > 8) walker.place(stop.x, stop.y, stop.place.door.look); }
+  else { leaveHall(); walker.place(stop.x, stop.y, stop.look); }
+  if (!stop.hides) tour.next();
+}
+function updateGuide() {
+  if (!hall) tour.update(walker.x, walker.y);
+  const { stop } = tour, hidden = hall ? finds.here(hall) : 0;
+  $('guide').hidden = !(hidden || stop) || !$('found').hidden;
+  $('guide-text').textContent = hall ? (hidden ? `${hidden} hidden in this hall` : `Next: ${stop?.name}`) : stop ? `${Math.round(tour.left / 10) * 10} m to ${stop.name}` : '';
+  $('guide-go').hidden = Boolean(hidden) || !stop;
+}
 function useDoor() {
+  if (at3d) return useNear();
   if (hall) leaveHall();
   else if (near) enterHall(near);
 }
 function updateDoor() {
-  near = hall ? null : world.places.filter(isHall).find((p) => Math.hypot(p.door.x - walker.x, p.door.y - walker.y) < 9) ?? null;
+  // Doors can stand side by side: the tour's own hall first, then the nearest.
+  const steps = (p) => Math.hypot(p.door.x - walker.x, p.door.y - walker.y) - (p === tour.stop?.place ? 9 : 0);
+  near = hall ? null : world.places.filter((p) => isHall(p) && Math.hypot(p.door.x - walker.x, p.door.y - walker.y) < 9).sort((a, b) => steps(a) - steps(b))[0] ?? null;
+  const item = finds.near(walker.x, walker.y, hall);
+  const papersNear = !hall && tour.stand && Math.hypot(tour.stand.x - walker.x, tour.stand.y - walker.y) < 4;
+  at3d = item?.row ? { what: 'find', item } : !hall && !near && papersNear ? { what: 'papers' } : !near && item ? { what: 'board' } : null;
+  if (at3d && !$('found').hidden && at3d.what !== 'find') at3d = null;
+  if (at3d) {
+    $('door').hidden = false;
+    $('door-name').textContent = { find: 'Pick up', papers: 'Past questions, brochure, magazine', board: 'See highlights' }[at3d.what];
+    return;
+  }
   const text = hall ? 'Leave' : near ? `Enter ${near.name}` : '';
   $('door').hidden = !(near || hall?.atDoor(walker.x, walker.y));
   $('door-name').textContent = text;
@@ -490,7 +566,9 @@ function frame(now) {
     walker.update(dt);
     draw((hall ?? world).scene, walker.camera, hall ? 0 : world.dark);
     layout(hall ? [] : placeItems(), walker.camera, 6);
+    finds.turn(dt);
     updateDoor();
+    updateGuide();
   } else {
     map.update(dt);
     draw(map.scene, map.camera, 0);
@@ -521,18 +599,19 @@ async function start() {
   }
   $('search').addEventListener('input', drawResults);
   $('place-search').addEventListener('input', drawPlaces);
-  $('open-places').addEventListener('click', () => { $('places').hidden = !$('places').hidden; if (!$('places').hidden) drawPlaces(); });
+  $('open-places').addEventListener('click', () => { $('found').hidden = true; $('places').hidden = !$('places').hidden; if (!$('places').hidden) drawPlaces(); });
   $('reset').addEventListener('click', () => { const was = current; saved.set(null); showMap(was); });
-  $('title').addEventListener('click', () => { if (mode === 'world') { leaveHall(); walker.place(...world.start); setLayer('3d'); } else pick(null); });
+  $('title').addEventListener('click', () => { if (mode === 'world') { leaveHall(); walker.place(tour.begin.x, tour.begin.y, tour.begin.look); setLayer('3d'); } else pick(null); });
   addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
-    if (mode === 'world') $('places').hidden = true;
+    if (mode === 'world') $('places').hidden = $('found').hidden = true;
     else pick(null);
   });
   institutions = directory.institutions.map((i, index) => ({ ...i, index, ...map.locate(i.lon, i.lat) }));
   for (const [key, { name }] of Object.entries(SERVICES)) if (institutions.some((i) => i.group === key)) $('service').append(new Option(name, key));
   $('service').addEventListener('change', () => setService($('service').value));
   $('door').addEventListener('click', useDoor);
+  $('guide-go').addEventListener('click', goNext);
   addEventListener('keydown', (event) => { if (event.code === 'KeyE' && mode === 'world' && layer === '3d' && !$('door').hidden && !event.target.matches?.('input')) useDoor(); });
   addEventListener('resize', resize);
   const globe = import.meta.env.VITE_GLOBE_URL;
@@ -557,4 +636,4 @@ async function start() {
   $('network').addEventListener('click', () => { $('speed').textContent = '…'; again(); });
 }
 start().catch((error) => { console.error(error); status('The app did not load. Refresh to try again.'); });
-if (import.meta.env.DEV) window.campus = { get world() { return world; }, get walker() { return walker; }, get sections() { return sections; }, get campuses() { return campuses; }, get institutions() { return institutions; }, goTo, enter, useDoor, updateDoor, pick, setService, pickPlace };
+if (import.meta.env.DEV) window.campus = { get world() { return world; }, get walker() { return walker; }, get sections() { return sections; }, get campuses() { return campuses; }, get institutions() { return institutions; }, get tour() { return tour; }, get near() { return near; }, goTo, enter, useDoor, updateDoor, pick, setService, pickPlace };

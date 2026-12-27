@@ -298,7 +298,7 @@ def build(campus, found):
         return min(math.hypot(line[i], line[i + 1]) for i in range(0, len(line), 2)) / 10
 
     world = {"id": campus["id"], "lat": round(lat0, 6), "lon": round(lon0, 6), "radius": int(radius),
-             "mapped": bool(known), "outline": [flat(ring) for ring in outline], "buildings": [], "roads": [], "areas": [], "trees": [], "places": []}
+             "mapped": bool(known), "outline": [flat(ring) for ring in outline], "buildings": [], "roads": [], "areas": [], "trees": [], "places": [], "gates": []}
     for tags, kind, lines in found:
         for points in lines:
             line = flat(points)
@@ -307,6 +307,8 @@ def build(campus, found):
             if kind == "point":
                 if tags.get("natural") == "tree":
                     world["trees"] += line
+                elif tags.get("barrier") in ("gate", "lift_gate", "toll_booth", "entrance") or re.search(r"\bgate\b", tags.get("name", ""), re.I) and not tags.get("shop"):
+                    world["gates"].append([tags.get("name", "")[:60], *line])
                 elif tags.get("name") and (tags.get("amenity") or tags.get("shop")):
                     world["places"].append([tags["name"][:90], tags.get("amenity") or "shop", *line])
             elif kind == "line":

@@ -12,6 +12,7 @@ import sys
 
 DATA = pathlib.Path(__file__).resolve().parent.parent / "public" / "data"
 KINDS = {"placement", "scholarship", "graduate", "loan", "funding", "training"}
+FINDS = {"exam", "event", "giveaway"}
 
 
 def problems(today):
@@ -40,7 +41,22 @@ def problems(today):
         if opens and closes and closes < opens:
             yield f"{name}: closes before it opens"
         live += not closes or closes >= today
-    for name, book in books:
+    extra = json.loads((DATA / "bienvenue" / "finds.json").read_text(encoding="utf-8"))
+    ids = {row[0] for row in campuses["rows"]}
+    for row in extra["finds"]:
+        if row["kind"] not in FINDS or not all(row.get(k) for k in ("id", "title", "by", "who")):
+            yield f"{row.get('id')}: a find needs a known kind, a title, an organiser and who it is for"
+        if row["id"] in seen:
+            yield f"{row['id']}: id is used twice"
+        seen.add(row["id"])
+        if row.get("on"):
+            datetime.date.fromisoformat(row["on"])
+        if not all(row.get(k, "").startswith("https://") for k in ("url", "source")):
+            yield f"{row['id']}: url and source must start with https://"
+    for row in extra["competitions"]:
+        if not row.get("source", "").startswith("https://") or not set(row["schools"]) <= ids:
+            yield f"{row['id']}: needs an https source and schools that are in the directory"
+    for name, book in [*books, ("finds.json", extra)]:
         age = (today - datetime.date.fromisoformat(book["checked"])).days
         if age > 30:
             yield f"{name}: last checked {age} days ago; check each source and update \"checked\""

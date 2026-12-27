@@ -19,6 +19,8 @@ Nigerian university campuses in 3D. The front page is the campus world; the map 
 | Speed bands | Slow under 1 Mbps, fair under 5, good from 5 |
 | Bienvenue | `src/bienvenue/`; listings in `public/data/bienvenue/opportunities.json` |
 | Diplomax calls | `python3 campus/scripts/collect_diplomax.py <calls.json>` writes `public/data/bienvenue/diplomax.json` |
+| What waits at each main gate | `public/data/bienvenue/welcome.json`: past questions and alumni magazine by campus id |
+| Hidden finds, competition results | `public/data/bienvenue/finds.json`; `campuses` limits a find to some schools, `licence` names who allowed footage |
 | Rules | `handoff/INVARIANTS.md` |
 
 ## Run

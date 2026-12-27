@@ -9,9 +9,9 @@ export const record = {
   set(row, step) {
     const book = read();
     if (step) {
-      const { id, kind, title, by, url, closes } = row;
+      const { id, kind, title, by, url, closes, on } = row;
       const past = book[id]?.steps ?? [];
-      book[id] = { id, kind, title, by, url, closes, steps: [...past, [step, Date.now()]] };
+      book[id] = { id, kind, title, by, url, closes, on, steps: [...past, [step, Date.now()]] };
     } else delete book[row.id];
     try { localStorage.setItem(KEY, JSON.stringify(book)); return true; } catch { return false; }
   },

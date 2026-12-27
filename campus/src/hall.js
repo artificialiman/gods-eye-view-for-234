@@ -88,6 +88,11 @@ export function createHall({ name, unit, size }) {
     free: (x, y) => [x, y],
     floor: (x, y) => (y < front ? (y < 2.9 && Math.abs(x) < width * 0.35 ? 0.22 : 0) : Math.min(rows, Math.floor((y - front) / step) + 1) * rise),
     ceiling: tall - 0.5,
+    /** A desk top within reach of the aisle, for `random` in 0 to 1. */
+    desk(random) {
+      const row = Math.min(rows - 1, Math.floor(random() * rows));
+      return [(random() < 0.5 ? -1 : 1) * (aisle / 2 + 0.35 + random() * 0.8), front + row * step + 0.2, (row + 1) * rise + 0.79];
+    },
     start: [0, depth - 5.2],
     atDoor: (x, y) => y > depth - 6,
     radius: 999,

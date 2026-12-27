@@ -41,7 +41,7 @@ Free limits, checked 27 December 2026:
 |---|---|---|
 | 10 | Signup asks for Google and course of study, nothing else | Partial: course only; Google comes last, with the shared Supabase |
 | 11 | Campus comes from the map; faculty comes from the course (`homeOf`), or stays blank if the map does not name it | Done |
-| 12 | A returning student goes straight to their own university | Done |
+| 12 | A returning student goes straight to their own university, at its main gate | Done |
 | 13 | 3D is the default layer; the student can open on Timeline or Camera | Done |
 | 14 | Proof of being a student is asked for only at 5 friends (owner to confirm the number) | Not started: no friends yet |
 
@@ -66,3 +66,13 @@ Free limits, checked 27 December 2026:
 | 24 | Closed listings leave the list by themselves; a student's record of them stays | Done |
 | 25 | Services come from the map; none is invented or paid for | Done |
 | 26 | No money is taken or held | Standing rule until protected payment is agreed |
+
+## Arrival and the walk
+
+| # | Rule | Status |
+|---|---|---|
+| 27 | Everyone arrives at the school's main gate, where a past question, a brochure and the alumni magazine wait | Partial: every mapped school has the gate and the official brochure; 8 have past questions; no magazine found yet |
+| 28 | Nobody walks without a next stop: marks on the road lead to own faculty, halls with finds, then the sports ground | Done |
+| 29 | Finds are real and sourced; the same school hides them in the same halls on every device | Done |
+| 30 | Competition footage is shown only with its owner's licence; results are facts and carry a source | Done: no licence yet, so no footage |
+| 31 | The app says where it is not exact: estimated gates, generic building fronts | Done; real gates and fronts need photos |
