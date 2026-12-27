@@ -1,0 +1,47 @@
+name: Campus worlds
+
+# Builds campus/public/data from OpenStreetMap and commits it, so the site
+# serves every campus as a file in the repo.
+on:
+  workflow_dispatch:
+    inputs:
+      campuses:
+        description: Wikidata ids; blank for every campus
+        default: ''
+  push:
+    branches: [main]
+    paths:
+      - campus/scripts/**
+      - .github/workflows/campus-worlds.yml
+
+permissions:
+  contents: write
+
+concurrency: campus-worlds
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+          pip install --quiet pillow
+      - name: Build
+        env:
+          CAMPUSES: ${{ inputs.campuses }}
+        run: |
+          python3 campus/scripts/build_directory.py
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/nigeria.osm.pbf" https://download.geofabrik.de/africa/nigeria-latest.osm.pbf
+          python3 campus/scripts/build_worlds.py "$RUNNER_TEMP/nigeria.osm.pbf" $CAMPUSES
+      - name: Commit
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add campus/public/data
+          git diff --cached --quiet && exit 0
+          git commit -qm "Campus worlds from OpenStreetMap"
+          git pull -q --rebase -X theirs origin "$GITHUB_REF_NAME"
+          git push -q

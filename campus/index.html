@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en-NG">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Cooperate Campus NG</title>
+  <meta name="claude:search" content="Nigerian university campuses as a walkable 3D world, built from OpenStreetMap. A person picks a campus on a hex map of Nigeria, walks among its real buildings, finds faculties, departments, halls and hostels, and steps inside lecture halls. The map also lists JAMB and CBT centres, education agencies, startup, scholarship and student loan offices." />
+  <meta name="description" content="Nigerian university campuses in 3D." />
+  <meta name="theme-color" content="#2a1d15" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+</head>
+<body data-view="loading">
+  <canvas id="stage" aria-label="3D view"></canvas>
+  <div id="labels" aria-hidden="true"></div>
+
+  <header class="bar glass">
+    <button id="title" class="title" type="button"><svg><use href="#i-hex" /></svg><span id="title-name">Cooperate Campus NG</span></button>
+    <span id="clock" class="clock"></span>
+    <button id="open-places" class="act world-only" type="button">Places <svg><use href="#i-list" /></svg></button>
+    <button id="reset" class="act world-only" type="button">Map <svg><use href="#i-back" /></svg></button>
+    <a id="special" class="act map-only" hidden>Special access <svg><use href="#i-key" /></svg></a>
+  </header>
+
+  <section id="finder" class="panel glass map-only" aria-label="Find your campus">
+    <label class="field"><svg><use href="#i-find" /></svg><input id="search" type="search" placeholder="Campus or state" autocomplete="off" aria-label="Campus or state" /></label>
+    <select id="service" class="pick" aria-label="Show"><option value="">Universities</option></select>
+    <div id="lens" class="lens" role="group" aria-label="Ownership"></div>
+    <ul id="results" class="list"></ul>
+  </section>
+
+  <section id="card" class="panel glass map-only" aria-live="polite" hidden></section>
+
+  <section id="places" class="panel glass world-only" aria-label="Places on this campus" hidden>
+    <label class="field"><svg><use href="#i-find" /></svg><input id="place-search" type="search" placeholder="Place" autocomplete="off" aria-label="Place" /></label>
+    <ul id="place-list" class="list"></ul>
+  </section>
+
+  <button id="door" class="door glass world-only" type="button" hidden><span id="door-name"></span> <kbd>E</kbd></button>
+
+  <div id="stick" class="world-only" aria-hidden="true"><i></i></div>
+  <p id="keys" class="keys world-only">WASD or arrows to walk · Shift to run · drag to look</p>
+  <p id="credit" class="credit"></p>
+  <p id="status" class="status" role="status">Loading</p>
+
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <symbol id="i-hex" viewBox="0 0 24 24"><path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4zM8.5 15v-4L12 8.6l3.5 2.4v4M7 15h10" /></symbol>
+      <symbol id="i-find" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" /><path d="M15 15l5.5 5.5" /></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><path d="M12 21s6.5-6 6.5-11a6.5 6.5 0 0 0-13 0c0 5 6.5 11 6.5 11z" /><circle cx="12" cy="10" r="2.2" /></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M9 4L3.5 6.500v13L9 17l6 2.5 5.5-2.500V4L15 6.500zM9 4v13M15 6.500v13" /></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15.5" r="4" /><path d="M11 12.500L20 3.500M16.5 7l3 3" /></symbol>
+      <symbol id="i-go" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6" /></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></symbol>
+    </g>
+  </svg>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

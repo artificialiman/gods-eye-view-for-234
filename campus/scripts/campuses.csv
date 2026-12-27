@@ -1,0 +1,160 @@
+qid|name|short|owner|lon|lat|approx|state
+Q1169487|University of Ibadan|UI|F|3.9003|7.4433||
+Q1782980|University of Lagos|UNILAG|F|3.3861|6.5167||
+Q927304|University of Nigeria, Nsukka|UNN|F|7.4085|6.8673||
+Q2008672|Obafemi Awolowo University|OAU|F|4.5228|7.5183||
+Q401034|Ahmadu Bello University|ABU|F|7.65|11.15||
+Q1816069|University of Benin|UNIBEN|F|5.6002|6.3337||
+Q1412551|University of Jos|UNIJOS|F|8.884|9.9692||
+Q3509289|University of Calabar|UNICAL|F|8.3406|4.9527||
+Q3511498|Bayero University, Kano|BUK|F|8.4794|11.9806||
+Q3509668|University of Maiduguri|UNIMAID|F|13.197|11.8049||
+Q7902729|Usmanu Danfodiyo University|UDUS|F|5.1994|13.1246||
+Q7895546|University of Ilorin|UNILORIN|F|4.6716|8.482||
+Q5103051|University of Port Harcourt|UNIPORT|F|6.9171|4.9072||
+Q7896523|University of Uyo|UNIUYO|F|7.8948|5.0537||
+Q3509297|University of Abuja|UNIABUJA|F|7.1803|8.9803||
+Q13140900|Nnamdi Azikiwe University|UNIZIK|F|7.1199|6.2459||
+Q5440486|Federal University of Technology, Akure|FUTA|F|5.1388|7.3037||
+Q17105410|Federal University of Technology, Minna|FUTMINNA|F|6.5463|9.5836||
+Q5440485|Federal University of Technology, Owerri|FUTO|F|6.986|5.3939||
+Q121408943|Federal University of Technology, Ikot Abasi||F|7.5788|4.5743||
+Q5440484|Modibbo Adama University, Yola|MAU|F|12.5032|9.3489||
+Q4670504|Abubakar Tafawa Balewa University|ATBU|F|9.8454|10.3298||
+Q7895022|Federal University of Agriculture, Abeokuta|FUNAAB|F|3.4393|7.2298||
+Q7895023|Joseph Sarwuan Tarka University, Makurdi|JOSTUM|F|8.5392|7.7322||
+Q6833225|Michael Okpara University of Agriculture, Umudike|MOUAU|F|7.5457|5.4807||
+Q6974654|National Open University of Nigeria|NOUN|F|7.408|9.0185||
+Q16838161|Federal University of Petroleum Resources, Effurun|FUPRE|F|5.78|5.5624||
+Q28407671|Alex Ekwueme Federal University, Ndufu-Alike|AE-FUNAI|F|8.1414|6.1317||
+Q18354922|Federal University, Dutse|FUD|F|9.37|11.70|a|
+Q25041230|Federal University, Dutsin-Ma|FUDMA|F|7.486|12.4728||
+Q17929189|Federal University, Gashua||F|11.012|12.8758||
+Q18354935|Federal University, Gusau|FUGUS|F|6.7812|12.1288||
+Q18354920|Federal University, Lokoja|FUL|F|6.685|7.8522||
+Q30260381|Federal University, Kashere|FUK|F|11.0068|9.9158||
+Q5440481|Federal University of Lafia|FULAFIA|F|8.5227|8.506||
+Q18354916|Federal University, Birnin Kebbi|FUBK|F|4.1952|12.4345||
+Q22080808|Federal University, Otuoke|FUO|F|6.3212|4.798||
+Q100872718|Federal University, Wukari|FUW|F|9.779|7.8773||
+Q5440473|Federal University, Oye-Ekiti|FUOYE|F|5.329|7.798|a|
+Q111943244|Federal University of Agriculture, Zuru|FUAZ|F|5.2407|11.4067||
+Q107484532|Federal University of Health Sciences, Otukpo|FUHSO|F|8.1428|7.1988||
+Q125676207|Federal University of Health Sciences, Azare|FUHSA|F|10.219|11.67||
+Q114428920|Federal University of Health Sciences, Ila-Orangun||F|4.9406|8.0174||
+Q130451603|David Umahi Federal University of Health Sciences|DUFUHS|F|7.7208|6.0307||
+Q99850332|Federal University of Education, Kontagora||F|5.4723|10.3712||
+Q89189551|Federal University of Education, Zaria||F|7.732|11.084||
+Q130759921|Federal University of Transportation, Daura||F|8.347|12.974||
+Q8046341|Yaba College of Technology|YABATECH|F|3.3751|6.5179|a|
+Q98955788|Nigerian Army University, Biu|NAUB|F|12.1611|10.6192||
+Q129458117|Nigeria Maritime University, Okerenkoko|NMU|F|5.3736|5.6197||
+Q849611|Lagos State University|LASU|S|3.2009|6.4651||
+Q23216911|Lagos State University of Science and Technology|LASUSTECH|S|3.5177|6.6453||
+Q6469794|Ladoke Akintola University of Technology|LAUTECH|S|4.2667|8.1333||
+Q7082913|Olabisi Onabanjo University|OOU|S|3.8697|6.9338||
+Q7675831|Tai Solarin University of Education|TASUED|S|3.9305|6.7928||
+Q4681526|Adekunle Ajasin University|AAUA|S|5.7484|7.4792||
+Q17109279|Olusegun Agagu University of Science and Technology|OAUSTECH|S|4.7795|6.5025||
+Q7895014|Ekiti State University|EKSU|S|5.2575|7.7212||
+Q141105936|Bamidele Olumilua University, Ikere|BOUESTI|S|5.1732|7.502||
+Q7108022|Osun State University|UNIOSUN|S|4.6012|7.7617||
+Q107477962|University of Ilesa|UNILESA|S|4.7096|7.6103||
+Q90821503|First Technical University, Ibadan|TECH-U|S|3.8221|7.2394||
+Q129277626|Emmanuel Alayande University of Education|EAUED|S|3.9118|7.8745||
+Q4741757|Ambrose Alli University|AAU|S|6.0846|6.7446||
+Q24254508|Edo State University, Iyamho||S|6.3343|7.2195||
+Q13140628|Delta State University, Abraka|DELSU|S|6.105|5.79|a|
+Q113245274|Dennis Osadebay University, Asaba|DOU|S|6.7033|6.2528||
+Q113245195|University of Delta, Agbor|UNIDEL|S|6.2058|6.2534||
+Q104855273|Delta State University of Science and Technology, Ozoro|DSUST|S|6.2472|5.5562||
+Q7032755|Niger Delta University|NDU|S|6.1046|4.9747||
+Q117836812|University of Africa, Toru-Orua|UAT|S|6.2748|4.9212||
+Q7338305|Rivers State University|RSU|S|6.9804|4.7982||
+Q17929225|Ignatius Ajuru University of Education|IAUE|S|6.9316|4.8056||
+Q4702002|Akwa Ibom State University|AKSU|S|7.765|4.622|a|
+Q13140622|University of Cross River State|UNICROSS|S|8.3333|4.9274||
+Q3509319|Abia State University|ABSU|S|7.396|5.8282||
+Q6005644|Imo State University|IMSU|S|7.0404|5.5077||
+Q4751185|Chukwuemeka Odumegwu Ojukwu University|COOU|S|6.8592|5.7808||
+Q5380877|Enugu State University of Science and Technology|ESUT|S|7.5254|6.3102||
+Q5331946|Ebonyi State University|EBSU|S|8.1|6.3333||
+Q4890689|Benue State University|BSU|S|8.5563|7.7265||
+Q15043613|Prince Abubakar Audu University|PAAU|S|7.1875|7.4809||
+Q123421732|Confluence University of Science and Technology|CUSTECH|S|6.4221|7.6808||
+Q16734211|Kwara State University, Malete|KWASU|S|4.4666|8.7307||
+Q30687674|Ibrahim Badamasi Babangida University|IBBU|S|6.5698|9.102||
+Q6966612|Nasarawa State University|NSUK|S|7.8776|8.8471||
+Q7202223|Plateau State University|PLASU|S|8.9569|9.3712||
+Q6345764|Kaduna State University|KASU|S|7.4337|10.5036||
+Q16852238|Aliko Dangote University of Science and Technology, Wudil|ADUSTECH|S|8.8333|11.7833||
+Q7060262|Northwest University, Kano|NWU|S|8.4798|12.0048||
+Q16259637|Umaru Musa Yar'adua University|UMYU|S|7.5735|12.8858||
+Q30265305|Sule Lamido University|SLU|S|9.911|12.24|a|
+Q16962164|Sokoto State University|SSU|S|5.1906|12.9423||
+Q17109112|Abdullahi Fodio University of Science and Technology||S|4.495|12.306||
+Q16839159|Sa'adu Zungur University|SAZU|S|10.1638|11.8278||
+Q5581122|Gombe State University|GSU|S|11.1728|10.3042||
+Q4680123|Adamawa State University, Mubi|ADSU|S|13.2802|10.2813||
+Q7685179|Taraba State University|TSU|S|11.3169|8.9002||
+Q24944536|Yobe State University|YSU|S|11.946|11.678||
+Q742241|Covenant University|CU|P|3.1574|6.6699||
+Q653638|Babcock University|BU|P|3.7187|6.894||
+Q4688832|Afe Babalola University|ABUAD|P|5.3071|7.6709||
+Q16733756|Landmark University|LMU|P|5.0828|8.123||
+Q7305700|Redeemer's University|RUN|P|4.4581|7.681||
+Q16255327|Bowen University||P|4.189|7.6236||
+Q3510835|American University of Nigeria|AUN|P|12.4997|9.1911||
+Q7129474|Pan-Atlantic University|PAU|P|3.8555|6.487||
+Q16957865|Nile University of Nigeria||P|7.3965|9.0139||
+Q4875157|Baze University||P|7.4064|9.0075||
+Q7921393|Veritas University, Abuja||P|7.4164|9.2907||
+Q5322769|Bingham University||P|7.7002|8.9567||
+Q16733761|Lead City University|LCU|P|3.8764|7.3276||
+Q4699675|Ajayi Crowther University|ACU|P|3.9485|7.8499||
+Q181419|Benson Idahosa University|BIU|P|5.6333|6.3333||
+Q5991557|Igbinedion University|IUO|P|5.3958|6.7302||
+Q4884154|Bells University of Technology||P|3.1859|6.6829||
+Q5019318|Caleb University||P|3.639|6.6695||
+Q1771027|Caritas University||P|7.5697|6.5039||
+Q5182920|Crawford University||P|3.1359|6.5288||
+Q5184436|Crescent University||P|3.3213|7.1615||
+Q915400|Joseph Ayo Babalola University|JABU|P|4.9689|7.4161||
+Q4673678|Achievers University||P|5.5833|7.1742||
+Q25043984|Adeleke University||P|4.4625|7.76||
+Q4689798|African University of Science and Technology|AUST|P|7.4228|9.0014||
+Q4702511|Al-Hikmah University||P|4.5061|8.4855||
+Q6378037|Al-Qalam University, Katsina|AUK|P|7.6011|12.944||
+Q22079793|Anchor University||P|3.243|6.604|a|
+Q21044489|Augustine University, Ilara-Epe||P|3.9834|6.5841||
+Q22079853|Chrisland University||P|3.4032|7.1398||
+Q30681467|Coal City University|CCU|P|7.5847|6.4617||
+Q16733493|Elizade University||P|5.1075|7.3674||
+Q60767042|Evangel University, Akaeze||P|7.8647|6.4105||
+Q5474772|Fountain University||P|4.546|7.7439||
+Q13601184|Godfrey Okoye University|GOU|P|7.5322|6.4719||
+Q16979436|Gregory University||P|7.4189|5.8316||
+Q84558370|Kings University||P|4.4076|7.5648||
+Q55394436|KolaDaisi University||P|3.9114|7.6317||
+Q16733836|McPherson University||P|3.7481|7.1221||
+Q22079989|Mountain Top University|MTU|P|3.4144|6.7349||
+Q7064806|Novena University||P|6.2058|5.755||
+Q7078366|Oduduwa University||P|4.4528|7.5011||
+Q16966577|Paul University|PUA|P|7.0662|6.1992||
+Q7312455|Renaissance University||P|7.557|6.31||
+Q7320383|Rhema University||P|7.3409|5.1433||
+Q17109305|Salem University, Lokoja||P|6.7282|7.6943||
+Q77969869|Skyline University Nigeria|SUN|P|8.5329|11.986||
+Q107724041|Summit University||P|4.7248|8.1573||
+Q7895846|University of Mkar||P|9.05|7.33|a|
+Q23058508|Wellspring University||P|5.5855|6.281||
+Q7984021|Wesley University||P|4.8167|7.1084||Ondo
+Q7987775|Western Delta University|WDU|P|5.6888|5.9981||
+Q107724045|Thomas Adewumi University||P|5.1911|8.1494||
+Q107724043|Topfaith University||P|7.6732|5.0517||
+Q107724040|PAMO University of Medical Sciences|PUMS|P|7.1027|4.8602||
+Q107907775|Precious Cornerstone University||P|3.9485|7.388||
+Q107724079|Admiralty University of Nigeria|ADUN|P|6.63|6.18|a|
+Q131389878|Maryam Abacha American University of Nigeria|MAAUN|P|8.5694|11.9796||
+Q120355491|Miva Open University|MIVA|P|7.4371|9.0681||
+Q133499828|Wigwe University||P|6.873|4.9679||

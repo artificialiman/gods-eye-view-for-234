@@ -1,0 +1,470 @@
+import * as THREE from 'three';
+import './style.css';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { SERVICES, OWNERS, loadDirectory, loadWorld } from './data.js';
+import { createMap } from './map.js';
+import { createWorld } from './world.js';
+import { createHall } from './hall.js';
+import { structure } from './structure.js';
+import { createWalker } from './walker.js';
+
+const $ = (id) => document.getElementById(id);
+const touch = matchMedia('(pointer: coarse)').matches;
+const SAVED = 'cooperate-campus-ng:campus';
+const saved = {
+  get: () => { try { return localStorage.getItem(SAVED); } catch { return null; } },
+  set: (id) => { try { if (id) localStorage.setItem(SAVED, id); else localStorage.removeItem(SAVED); } catch { /* private mode */ } },
+};
+const make = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter((child) => child !== null));
+  return node;
+};
+const fill = (node, ...children) => node.replaceChildren(...children.filter(Boolean));
+const icon = (name) => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.innerHTML = `<use href="#i-${name}"></use>`;
+  return svg;
+};
+const dot = (owner) => { const node = make('span', { className: 'dot' }); node.style.setProperty('--c', OWNERS[owner].color); return node; };
+const status = (text = '') => { $('status').textContent = text; };
+
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas: $('stage'), antialias: !touch, powerPreference: 'high-performance' });
+} catch (error) {
+  status('This browser cannot draw 3D. Turn on hardware acceleration, or open the page in another browser.');
+  throw error;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.5 : 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = !touch;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+// Contact shading and night glow on desktop; phones draw the scene directly.
+const plain3d = touch || new URLSearchParams(location.search).has('plain');
+const composer = plain3d ? null : new EffectComposer(renderer, new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 }));
+let passes = null;
+function draw(scene, camera, glow) {
+  if (!composer) { renderer.render(scene, camera); return; }
+  if (!passes) {
+    passes = { render: new RenderPass(scene, camera), shade: new GTAOPass(scene, camera, innerWidth, innerHeight), bloom: new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0, 0.5, 0.85) };
+    // Sky, clouds and stars are not surfaces: leave them out of contact shading.
+    const hide = passes.shade.overrideVisibility ?? passes.shade._overrideVisibility;
+    const key = passes.shade.overrideVisibility ? 'overrideVisibility' : '_overrideVisibility';
+    const back = key.replace('override', 'restore');
+    const show = passes.shade[back];
+    let hidden = [];
+    passes.shade[key] = function () {
+      hide.call(this);
+      hidden = [];
+      this.scene.traverse((o) => { if (o.userData.far && o.visible) { o.visible = false; hidden.push(o); } });
+    };
+    passes.shade[back] = function () { show.call(this); for (const o of hidden) o.visible = true; };
+    passes.shade.updateGtaoMaterial({ radius: 0.9, distanceExponent: 1.4, thickness: 1.2, scale: 1.1, samples: 12 });
+    for (const pass of [passes.render, passes.shade, passes.bloom, new OutputPass()]) composer.addPass(pass);
+    composer.setPixelRatio(renderer.getPixelRatio());
+    composer.setSize(innerWidth, innerHeight);
+  }
+  for (const pass of [passes.render, passes.shade]) { pass.scene = scene; pass.camera = camera; }
+  passes.bloom.strength = glow * 0.5;
+  passes.bloom.enabled = glow > 0.05;
+  composer.render();
+}
+
+let map, walker, sections = [], hall = null, near = null, outside = null, institutions = [], service = '';
+let world = null, current = null, campuses = [], lens = '';
+let mode = 'loading';
+
+function setMode(next) {
+  mode = next;
+  document.body.dataset.view = next;
+  $('labels').replaceChildren();
+  tags.clear();
+  $('credit').innerHTML = next === 'world'
+    ? '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
+    : 'Wikidata · Natural Earth';
+}
+
+// ---- Labels over the 3D view -------------------------------------------
+const tags = new Map();
+const point = new THREE.Vector3();
+/** Place labels by priority; a label that would cover another waits. */
+function layout(items, camera, limit) {
+  const { clientWidth: width, clientHeight: height } = document.documentElement;
+  const used = [];
+  const kept = new Set();
+  for (const item of items) {
+    if (kept.size >= limit) break;
+    point.copy(item.position).project(camera);
+    if (point.z > 1 || Math.abs(point.x) > 1.05 || Math.abs(point.y) > 1.05) continue;
+    let node = tags.get(item.key);
+    if (!node) {
+      node = item.draw();
+      node.classList.add('tag');
+      $('labels').append(node);
+      node.size = [node.offsetWidth, node.offsetHeight];
+      tags.set(item.key, node);
+    }
+    const [w, h] = node.size;
+    const left = (point.x + 1) / 2 * width - w / 2, topEdge = (1 - point.y) / 2 * height - h - 6;
+    if (topEdge < 66 || used.some(([l, t, r, b]) => left < r && left + w > l && topEdge < b && topEdge + h > t)) continue;
+    used.push([left - 4, topEdge - 3, left + w + 4, topEdge + h + 3]);
+    node.style.transform = `translate(${left.toFixed(1)}px, ${topEdge.toFixed(1)}px)`;
+    kept.add(item.key);
+  }
+  for (const [key, node] of tags) node.style.visibility = kept.has(key) ? '' : 'hidden';
+}
+
+function mapItems() {
+  if (service) return institutions.filter((i) => i.group === service).map((place) => ({
+    key: `i${place.index}${place === map.place ? '*' : ''}`,
+    position: place.position,
+    draw() {
+      const node = make('div', { className: `banner${place === map.place ? ' on' : ''}` }, make('b'), place.name);
+      node.style.setProperty('--c', SERVICES[service].color);
+      return node;
+    },
+  }));
+  return map.pins
+    .filter(({ campus }) => !lens || campus.owner === lens)
+    .map((pin) => ({ ...pin, weight: pin.campus === map.picked ? Infinity : pin.campus.summary?.[0] ?? pin.campus.summary?.buildings ?? 0 }))
+    .sort((a, b) => b.weight - a.weight)
+    .map(({ campus, position }) => ({
+      key: `${campus.id}${campus === map.picked ? '*' : ''}`,
+      position: position.clone().setY(position.y + 2.3),
+      draw() {
+        const node = make('div', { className: `banner${campus === map.picked ? ' on' : ''}` },
+          make('b', { textContent: campus.summary?.buildings > 4 ? campus.summary.buildings : '' }), campus.label);
+        node.style.setProperty('--c', OWNERS[campus.owner].color);
+        return node;
+      },
+    }));
+}
+let mapLabels = [];
+const placeItems = () => world.places
+  .map((place) => ({ place, d: Math.hypot(place.x - walker.x, place.y - walker.y) }))
+  .filter(({ d, place }) => d < 190 && d > (place.door ? 34 : 6))
+  .sort((a, b) => a.d - b.d)
+  .slice(0, 14)
+  .map(({ place }) => ({
+    key: `${place.name}${place.x}`,
+    position: new THREE.Vector3(place.x, place.height, -place.y),
+    draw: () => make('div', { className: 'sign', textContent: place.name }),
+  }));
+
+// ---- Map: find and pick a campus ---------------------------------------
+const plain = (text) => text.normalize('NFD').replace(/[\u0300-\u036f’']/g, '').toLowerCase();
+function drawResults() {
+  const words = plain($('search').value).split(/\s+/).filter(Boolean);
+  if (service) {
+    const found = institutions.filter((i) => i.group === service && words.every((w) => plain(`${i.name} ${i.state}`).includes(w)));
+    $('results').replaceChildren(...(found.length ? found.map((place) => {
+      const mark = make('span', { className: 'dot' });
+      mark.style.setProperty('--c', SERVICES[service].color);
+      return make('li', {}, make('button', { type: 'button', onclick: () => pickPlace(place) }, mark, make('span', { textContent: place.name }), make('em'), make('small', { textContent: place.state })));
+    }) : [make('li', { className: 'none', textContent: 'None matches.' })]));
+    return;
+  }
+  const found = campuses.filter((c) => (!lens || c.owner === lens) && words.every((w) => plain(`${c.short} ${c.name} ${c.state}`).includes(w)));
+  if (words.length === 1) found.sort((a, b) => (plain(b.short) === words[0]) - (plain(a.short) === words[0]));
+  $('results').replaceChildren(...(found.length ? found.map((campus) => {
+    const button = make('button', { type: 'button', onclick: () => pick(campus) }, dot(campus.owner), make('span', { textContent: campus.name }), make('em', { textContent: campus.short }), make('small', { textContent: campus.state }));
+    return make('li', {}, button);
+  }) : [make('li', { className: 'none', textContent: 'No campus matches.' })]));
+}
+function setLens(owner) {
+  lens = lens === owner ? '' : owner;
+  map.setLens(lens);
+  for (const button of $('lens').children) button.setAttribute('aria-pressed', String(button.value === lens));
+  mapLabels = mapItems();
+  drawResults();
+}
+function setService(group) {
+  service = group;
+  map.setService(group ? institutions.filter((i) => i.group === group) : null, group && SERVICES[group].color);
+  $('lens').hidden = Boolean(group);
+  $('search').value = '';
+  $('search').placeholder = group ? 'Name or state' : 'Campus or state';
+  pick(null);
+  drawResults();
+}
+function pickPlace(place) {
+  map.focus(place);
+  mapLabels = mapItems();
+  document.body.classList.add('picked');
+  $('card').hidden = false;
+  const mark = make('span', { className: 'dot' });
+  mark.style.setProperty('--c', SERVICES[place.group].color);
+  const [distance, campus] = map.pins.reduce((best, { campus: c }) => {
+    const d = Math.hypot((c.lon - place.lon) * 109.9, (c.lat - place.lat) * 110.57);
+    return d < best[0] && c.summary?.buildings > 4 ? [d, c] : best;
+  }, [Infinity, null]);
+  fill($('card'),
+    make('button', { type: 'button', className: 'act close', ariaLabel: 'Close', onclick: () => pick(null) }, icon('close')),
+    make('div', {}, make('h1', { textContent: place.name }), make('p', { className: 'where' }, mark, `${SERVICES[place.group].name} · ${place.state}`)),
+    make('a', { className: 'enter', href: `https://www.openstreetmap.org/?mlat=${place.lat}&mlon=${place.lon}#map=18/${place.lat}/${place.lon}`, target: '_blank', rel: 'noopener' }, 'Directions', icon('go')),
+    campus ? make('button', { type: 'button', className: 'act', onclick: () => { setService(''); $('service').value = ''; pick(campus); } }, `${campus.label}, ${Math.round(distance)} km`) : null,
+  );
+}
+function pick(campus, { quiet = false } = {}) {
+  map.pick(campus);
+  mapLabels = mapItems();
+  document.body.classList.toggle('picked', Boolean(campus));
+  $('card').hidden = !campus;
+  if (!campus) { map.home(); return; }
+  const s = campus.summary;
+  const stat = (name, value) => make('div', {}, make('dt', { textContent: name }), make('dd', { textContent: value }));
+  const ready = s?.buildings > 4;
+  const rows = ready ? [['Buildings', s.buildings], ['Roads, paths', `${s.pathKm} km`], ['Learning', s.learn], ['Living', s.live], ['Food', s.eat], ['Worship', s.worship], ['Health', s.health], ['Money', s.money], ['Sport', s.pitches]].filter(([, v], i) => i < 2 || v) : [];
+  fill($('card'),
+    make('button', { type: 'button', className: 'act close', ariaLabel: 'Close', onclick: () => pick(null) }, icon('close')),
+    make('div', {}, make('h1', { textContent: campus.name }), make('p', { className: 'where' }, dot(campus.owner), `${OWNERS[campus.owner].name} · ${campus.state}`)),
+    rows.length ? make('dl', { className: 'stats' }, ...rows.map((row) => stat(...row))) : null,
+    ready && s.buildings < 25 ? make('p', { className: 'note', textContent: 'Few buildings here are on OpenStreetMap yet.' }) : null,
+    ready && !s.outlined ? make('p', { className: 'note', textContent: 'Campus boundary is estimated.' }) : null,
+    campus.approx ? make('p', { className: 'note', textContent: 'Location is approximate.' }) : null,
+    make('button', { type: 'button', className: 'enter', disabled: !ready, onclick: () => enter(campus) }, ready ? 'Enter campus' : 'Not mapped yet', icon('go')),
+  );
+  if (!quiet && !touch) $('card').querySelector('.enter').focus({ preventScroll: true });
+}
+
+// ---- World -------------------------------------------------------------
+async function enter(campus, at) {
+  status(`Loading ${campus.label}`);
+  let data;
+  try {
+    data = await loadWorld(campus.id);
+  } catch {
+    status('This campus did not load. Check the connection and try again.');
+    return showMap(campus);
+  }
+  walker.leave();
+  hall?.dispose();
+  hall = null;
+  world?.dispose();
+  world = createWorld(data, { touch, renderer });
+  sections = structure(world.places);
+  current = campus;
+  saved.set(campus.id);
+  setMode('world');
+  walker.enter(world, at);
+  if (at?.[2] !== undefined) walker.place(at[0], at[1], at[2]);
+  $('title-name').textContent = campus.label;
+  document.title = `${campus.label} · Cooperate Campus NG`;
+  $('places').hidden = true;
+  $('place-search').value = '';
+  tick();
+  drawPlaces();
+  resize();
+  status();
+}
+function showMap(campus = null) {
+  walker.leave();
+  hall?.dispose();
+  hall = null;
+  $('door').hidden = true;
+  world?.dispose();
+  world = null;
+  current = null;
+  setMode('map');
+  $('title-name').textContent = document.title = 'Cooperate Campus NG';
+  relink(location.pathname + location.search);
+  resize();
+  pick(campus, { quiet: true });
+  map.snap();
+}
+function drawPlaces() {
+  const words = plain($('place-search').value).split(/\s+/).filter(Boolean);
+  const nodes = [];
+  for (const [title, rows] of sections) {
+    const found = rows.filter(({ place }) => words.every((w) => plain(`${place.name} ${place.unit ?? ''} ${title}`).includes(w)));
+    if (!found.length) continue;
+    nodes.push(make('li', { className: 'head', textContent: title }));
+    for (const { place, depth, label } of found) {
+      const button = make('button', { type: 'button', onclick: () => { goTo(place); if (innerWidth < 760) $('places').hidden = true; } },
+        make('span'), make('span', { textContent: label && !words.length ? label : place.name }), make('em', { textContent: `${Math.round(Math.hypot(place.x - at().x, place.y - at().y))} m` }));
+      const item = make('li', {}, button);
+      item.style.setProperty('--depth', words.length ? 0 : depth);
+      nodes.push(item);
+    }
+  }
+  $('place-list').replaceChildren(...(nodes.length ? nodes : [make('li', { className: 'none', textContent: world.places.length ? 'No place matches.' : 'No named places are mapped here yet.' })]));
+}
+const at = () => outside ?? walker;
+function goTo(place) {
+  leaveHall();
+  if (place.door) walker.place(place.door.x + Math.sin(place.door.look) * 7, place.door.y - Math.cos(place.door.look) * 7, place.door.look);
+  else walker.place(place.x, place.y);
+}
+
+// ---- Lecture halls -----------------------------------------------------
+const isHall = (p) => p.door && /lecture|theatre|auditorium|\b[a-z]?lt\b|classroom|facult|depart|convocation|multipurpose|seminar/i.test(p.name);
+function enterHall(place) {
+  outside = { x: walker.x, y: walker.y, yaw: walker.yaw, door: place.door };
+  walker.leave();
+  hall = createHall({ name: place.name, unit: place.unit === 'Shared' ? 'Shared hall' : place.unit, size: Math.min(900, Math.max(180, place.size)) });
+  walker.enter(hall);
+  walker.place(...hall.start, Math.PI);
+}
+function leaveHall() {
+  if (!hall) return;
+  walker.leave();
+  hall.dispose();
+  hall = null;
+  const { door } = outside;
+  outside = null;
+  walker.enter(world);
+  walker.place(door.x, door.y, door.look + Math.PI);
+}
+function useDoor() {
+  if (hall) leaveHall();
+  else if (near) enterHall(near);
+}
+function updateDoor() {
+  near = hall ? null : world.places.filter(isHall).find((p) => Math.hypot(p.door.x - walker.x, p.door.y - walker.y) < 9) ?? null;
+  const text = hall ? 'Leave' : near ? `Enter ${near.name}` : '';
+  $('door').hidden = !(near || hall?.atDoor(walker.x, walker.y));
+  $('door-name').textContent = text;
+}
+function tick() {
+  const now = new Date();
+  const [hour, minute] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Lagos', hour: '2-digit', minute: '2-digit' }).format(now).split(':').map(Number);
+  $('clock').textContent = new Intl.DateTimeFormat('en-NG', { timeZone: 'Africa/Lagos', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(now);
+  const forced = Number(new URLSearchParams(location.search).get('hour') ?? NaN);
+  world?.setHour(Number.isFinite(forced) ? forced : hour + minute / 60);
+}
+
+// ---- Link to an exact spot: #campus=unilag&at=x,y,yaw ------------------
+function readLink() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const wanted = plain(params.get('campus') ?? '');
+  const campus = wanted && campuses.find((c) => plain(c.id) === wanted || plain(c.short) === wanted);
+  const at = (params.get('at') ?? '').split(',').map(Number);
+  return { campus, at: at.length >= 2 && at.every(Number.isFinite) ? at : undefined };
+}
+const relink = (url) => { try { history.replaceState(null, '', url); } catch { /* framed page */ } };
+function writeLink() {
+  if (mode !== 'world') return;
+  relink(`#campus=${(current.short || current.id).toLowerCase()}&at=${at().x.toFixed(0)},${at().y.toFixed(0)},${at().yaw.toFixed(2)}`);
+}
+
+// ---- Pointer -----------------------------------------------------------
+const stage = $('stage');
+const pointers = new Map();
+let travelled = 0;
+stage.addEventListener('pointerdown', (event) => { pointers.set(event.pointerId, [event.clientX, event.clientY]); stage.setPointerCapture(event.pointerId); travelled = 0; document.activeElement?.blur?.(); });
+stage.addEventListener('pointermove', (event) => {
+  const last = pointers.get(event.pointerId);
+  if (!last) return;
+  const spread = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+  const before = pointers.size === 2 ? spread() : 0;
+  const dx = event.clientX - last[0], dy = event.clientY - last[1];
+  pointers.set(event.pointerId, [event.clientX, event.clientY]);
+  travelled += Math.abs(dx) + Math.abs(dy);
+  const view = mode === 'world' ? walker : map;
+  if (pointers.size === 2) view.zoom(before / Math.max(1, spread()));
+  else if (mode === 'world') walker.look(dx, dy);
+  else if (mode === 'map') map.drag(dx, dy, innerHeight);
+});
+const release = (event) => {
+  const tapped = pointers.delete(event.pointerId) && travelled < 8 && event.type === 'pointerup' && mode === 'map';
+  if (!tapped) return;
+  if (service) {
+    let hit = null;
+    for (const place of institutions) {
+      if (place.group !== service) continue;
+      point.copy(place.position).project(map.camera);
+      const d = Math.hypot((point.x + 1) / 2 * innerWidth - event.clientX, (1 - point.y) / 2 * innerHeight - event.clientY);
+      if (d < 34 && (!hit || d < hit.d)) hit = { d, place };
+    }
+    if (hit) pickPlace(hit.place);
+    return;
+  }
+  let best = null;
+  for (const { campus, position } of map.pins) {
+    if (lens && campus.owner !== lens) continue;
+    point.copy(position).setY(position.y + 2.2).project(map.camera);
+    const d = Math.hypot((point.x + 1) / 2 * innerWidth - event.clientX, (1 - point.y) / 2 * innerHeight - event.clientY);
+    if (d < 34 && (!best || d < best.d)) best = { d, campus };
+  }
+  if (best) pick(best.campus);
+};
+stage.addEventListener('pointerup', release);
+stage.addEventListener('pointercancel', release);
+stage.addEventListener('wheel', (event) => { event.preventDefault(); (mode === 'world' ? walker : map)?.zoom(Math.exp(event.deltaY * 0.0012)); }, { passive: false });
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  composer?.setSize(innerWidth, innerHeight);
+  for (const camera of [map.camera, walker.camera]) { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+  // Keep the picked place clear of the panel that covers part of the screen.
+  const wide = innerWidth > 760;
+  map.camera.setViewOffset(innerWidth, innerHeight, wide ? -120 : 0, wide ? 0 : innerHeight * 0.2, innerWidth, innerHeight);
+}
+
+let last = performance.now(), beat = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (document.hidden || mode === 'loading') return;
+  if (mode === 'world') {
+    walker.update(dt);
+    draw((hall ?? world).scene, walker.camera, hall ? 0 : world.dark);
+    layout(hall ? [] : placeItems(), walker.camera, 6);
+    updateDoor();
+  } else {
+    map.update(dt);
+    draw(map.scene, map.camera, 0);
+    layout(mapLabels, map.camera, innerWidth < 760 ? 14 : 34);
+  }
+  if ((beat += dt) > 1) { beat = 0; writeLink(); }
+}
+
+async function start() {
+  await document.fonts.load('600 40px "Bricolage Grotesque Variable"').catch(() => {});
+  const directory = await loadDirectory();
+  campuses = directory.campuses;
+  map = createMap(directory);
+  walker = createWalker($('stick'));
+  mapLabels = mapItems();
+  for (const [key, owner] of Object.entries(OWNERS)) {
+    const button = make('button', { type: 'button', value: key, onclick: () => setLens(key) }, dot(key), owner.name);
+    button.setAttribute('aria-pressed', 'false');
+    $('lens').append(button);
+  }
+  $('search').addEventListener('input', drawResults);
+  $('place-search').addEventListener('input', drawPlaces);
+  $('open-places').addEventListener('click', () => { $('places').hidden = !$('places').hidden; if (!$('places').hidden) drawPlaces(); });
+  $('reset').addEventListener('click', () => { const was = current; saved.set(null); showMap(was); });
+  $('title').addEventListener('click', () => { if (mode === 'world') { leaveHall(); walker.place(...world.start); } else pick(null); });
+  addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    if (mode === 'world') $('places').hidden = true;
+    else pick(null);
+  });
+  institutions = directory.institutions.map((i, index) => ({ ...i, index, ...map.locate(i.lon, i.lat) }));
+  for (const [key, { name }] of Object.entries(SERVICES)) if (institutions.some((i) => i.group === key)) $('service').append(new Option(name, key));
+  $('service').addEventListener('change', () => setService($('service').value));
+  $('door').addEventListener('click', useDoor);
+  addEventListener('keydown', (event) => { if (event.code === 'KeyE' && mode === 'world' && !$('door').hidden && !event.target.matches?.('input')) useDoor(); });
+  addEventListener('resize', resize);
+  const globe = import.meta.env.VITE_GLOBE_URL;
+  if (globe) { $('special').href = globe; $('special').hidden = false; }
+  drawResults();
+  setInterval(tick, 20000);
+  tick();
+
+  const link = readLink();
+  const campus = link.campus || campuses.find((c) => c.id === saved.get());
+  if (campus?.summary?.buildings > 4) await enter(campus, link.at);
+  else { showMap(link.campus || null); status(); }
+  requestAnimationFrame(frame);
+}
+start().catch((error) => { console.error(error); status('The app did not load. Refresh to try again.'); });
+if (import.meta.env.DEV) window.campus = { get world() { return world; }, get walker() { return walker; }, get sections() { return sections; }, get campuses() { return campuses; }, get institutions() { return institutions; }, goTo, enter, useDoor, updateDoor, pick, setService, pickPlace };
