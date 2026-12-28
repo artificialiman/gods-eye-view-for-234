@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { kindOf } from './data.js';
 import { mainGate } from './arrival.js';
+import { hasGate } from './gates.js';
 
 /** One campus in 3D. x is east, z is south, 1 unit = 1 metre. */
 const WALLS = ['#e9d9b9', '#f1e8d6', '#d9b98d', '#e6c9a8', '#cfd6cf', '#dcc4ae', '#f4efe4', '#c9a57c'];
@@ -204,6 +205,7 @@ function heightOf(mapped, size, random, code) {
 
 export function createWorld(data, { touch, renderer }) {
   const random = seeded(data.buildings.length * 97 + data.roads.length);
+  const gate = mainGate(data), modelled = gate && hasGate(data.id);
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2('#cfe0e6', 0.0013);
   const hemisphere = new THREE.HemisphereLight('#dff1ff', '#8c7355', 1.5);
@@ -238,6 +240,8 @@ export function createWorld(data, { touch, renderer }) {
     let size = area(ring);
     if (size < 0) { ring = ring.reverse(); size = -size; }
     if (size < 6) continue;
+    // A modelled gate replaces the gate house on the map.
+    if (modelled && /\bgate\b/i.test(name) && Math.hypot(centre(ring)[0] - gate.x, centre(ring)[1] - gate.y) < 30) continue;
     const height = heightOf(mapped, size, random, code);
     const middle = centre(ring);
     // The same building is sometimes mapped twice.
@@ -448,6 +452,7 @@ export function createWorld(data, { touch, renderer }) {
       const ux = (q[0] - p[0]) / (length || 1), uy = (q[1] - p[1]) / (length || 1);
       for (let k = 0; k < n; k++) {
         const x = p[0] + ((q[0] - p[0]) * (k + 0.5)) / n, y = p[1] + ((q[1] - p[1]) * (k + 0.5)) / n;
+        if (modelled && Math.hypot(x - gate.x, y - gate.y) < 24) continue;
         if (hit(x, y, 2) || roadNear(x, y) < 2 || Math.hypot(x, y) > data.radius * 1.3) continue;
         fence.tint.set('#dccdb2');
         fence.block(x, y, ux, uy, uy, -ux, length / n, 0.22, 0, 2.1, true);
@@ -465,7 +470,6 @@ export function createWorld(data, { touch, renderer }) {
 
   // Street lights along the wider roads.
   const lamps = [];
-  const gate = mainGate(data);
   for (const [width, , flat] of data.roads) {
     if (width < 4) continue;
     const line = pairs(flat);

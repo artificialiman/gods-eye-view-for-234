@@ -2,7 +2,7 @@ import { buildGate, createRoutes, createTrail } from './arrival.js';
 
 /** The walk through a campus: gate, own faculty, halls that hide something, sports ground. */
 export function createTour({ campus, world, finds, home }) {
-  const built = world.gate && buildGate(world.gate, campus.name);
+  const built = world.gate && buildGate(world.gate, campus);
   if (built) world.scene.add(built.group);
   const trail = createTrail(world.scene, createRoutes(world.roads));
   const begin = built ? { ...built.start, look: world.gate.look } : { x: world.start[0], y: world.start[1], look: world.start[2] };

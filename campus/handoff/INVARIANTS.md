@@ -71,11 +71,11 @@ Free limits, checked 27 December 2026:
 
 | # | Rule | Status |
 |---|---|---|
-| 27 | Everyone arrives at the school's main gate, where a past question, a brochure and the alumni magazine wait | Partial: every mapped school has the gate and the official brochure; 8 have past questions; no magazine found yet; 47 also show a real photo of the gate |
+| 27 | Everyone arrives at the school's main gate, where a past question, a brochure and the alumni magazine wait | Partial: every mapped school has the gate and the official brochure; 8 have past questions; no magazine found yet; 47 also show a real photo of the gate; 7 have their own gate in 3D (`src/gates.js`) |
 | 28 | Nobody walks without a next stop: marks on the road lead to own faculty, halls with finds, then the sports ground | Done |
 | 29 | Finds are real and sourced; the same school hides them in the same halls on every device | Done |
 | 30 | Competition footage is shown only with its owner's licence; results are facts and carry a source | Done: no licence yet, so no footage |
-| 31 | The app says where it is not exact: estimated gates, generic building fronts | Done; real gates and fronts need photos |
+| 31 | The app says where it is not exact: estimated gates, generic building fronts | Done; 7 gates are modelled from photos, sizes judged by eye; the rest and all fronts need photos |
 
 ## Media
 

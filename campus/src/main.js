@@ -21,6 +21,7 @@ import { COURSES, LAYERS, layerFor, profile } from './profile.js';
 import { say, watchNetwork } from './network.js';
 import { createFinds } from './finds.js';
 import { createTour } from './tour.js';
+import { hasGate } from './gates.js';
 import { FINDS, found, hiddenAt, loadFinds, resultsAt } from './bienvenue/finds.js';
 import { welcomeAt } from './bienvenue/welcome.js';
 import { record } from './bienvenue/record.js';
@@ -444,7 +445,7 @@ function showWelcome() {
       ? make('a', { href: url, target: '_blank', rel: 'noopener' }, make('span', { textContent: title }), make('small', { textContent: by }))
       : make('div', {}, make('span', { textContent: title }), make('small', { textContent: 'No free copy found yet' }))))),
     tour.stop ? make('button', { type: 'button', className: 'enter', onclick: () => { $('found').hidden = true; } }, 'Start tour', icon('go')) : null,
-    make('p', { className: 'note', textContent: `${world.gate?.mapped ? '' : 'Gate position is estimated from the roads. '}Buildings stand where the map puts them; their fronts are not exact.` }));
+    make('p', { className: 'note', textContent: `${world.gate?.mapped ? '' : 'Gate position is estimated from the roads. '}Buildings stand where the map puts them; their fronts are not exact.${hasGate(current.id) ? ' This gate is modelled from the photo.' : ''}` }));
 }
 function showFind(row) {
   const keep = make('button', { type: 'button', className: 'act', onclick: () => { keep.textContent = record.set(row, 'saved') ? 'Saved' : 'Not saved: storage is blocked'; keep.disabled = true; } }, 'Save to Bienvenue');

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { hasGate, realGate } from './gates.js';
 
 /** The main gate, what waits there, and the way from it to each stop. x east, y north, metres. */
 const pairs = (flat) => Array.from({ length: flat.length / 2 }, (_, i) => [flat[i * 2] / 10, flat[i * 2 + 1] / 10]);
@@ -49,39 +50,43 @@ export function mainGate(data) {
 }
 
 const TONES = { questions: '#c8502f', brochure: '#2f7a55', magazine: '#2d5f9e' };
-/** Two pillars, a beam with the school's name, and a stand holding the three papers. */
-export function buildGate(gate, name) {
+/** The school's own gate where it is modelled, else a plain one with its name; and the stand of papers. */
+export function buildGate(gate, { id, name }) {
   const group = new THREE.Group();
   group.position.set(gate.x, 0, -gate.y);
   group.rotation.y = gate.look;
   const material = (color, roughness = 0.8) => new THREE.MeshStandardMaterial({ color, roughness });
   const box = (w, h, d, x, y, z, mat) => { const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); mesh.position.set(x, y, z); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); return mesh; };
-  const stone = material('#e9decb'), cap = material('#8f4b34'), wood = material('#6b4128', 0.6);
-  const half = gate.width / 2 + 2.6;
-  for (const side of [-1, 1]) {
-    box(1.7, 6.6, 1.7, side * half, 3.3, 0, stone);
-    box(2.1, 0.45, 2.1, side * half, 0.22, 0, cap);
-    box(2.1, 0.35, 2.1, side * half, 6.7, 0, cap);
-    box(6, 2.2, 0.35, side * (half + 3.8), 1.1, 0, stone);
-  }
-  box(half * 2 + 3.2, 1.9, 0.9, 0, 7.8, 0, stone);
-  box(half * 2 + 3.8, 0.25, 1.4, 0, 8.85, 0, cap);
-  const canvas = document.createElement('canvas');
-  canvas.width = 2048; canvas.height = 256;
-  const pen = canvas.getContext('2d');
-  pen.fillStyle = '#23412f'; pen.fillRect(0, 0, 2048, 256);
-  pen.fillStyle = '#fdf6e6'; pen.textAlign = 'center'; pen.textBaseline = 'middle';
-  pen.font = '700 132px "Bricolage Grotesque Variable", sans-serif';
-  pen.fillText(name, 1024, 136, 1960);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  const wide = Math.min(half * 2 + 2.4, 12.8);
-  for (const back of [0, 1]) {
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(wide, wide / 8), new THREE.MeshStandardMaterial({ map, emissive: '#fff', emissiveMap: map, emissiveIntensity: 0.25 }));
-    face.position.set(0, 7.8, back ? -0.47 : 0.47);
-    face.rotation.y = back * Math.PI;
-    group.add(face);
-  }
+  const wood = material('#6b4128', 0.6);
+  const plain = () => {
+    const stone = material('#e9decb'), cap = material('#8f4b34');
+    const half = gate.width / 2 + 2.6;
+    for (const side of [-1, 1]) {
+      box(1.7, 6.6, 1.7, side * half, 3.3, 0, stone);
+      box(2.1, 0.45, 2.1, side * half, 0.22, 0, cap);
+      box(2.1, 0.35, 2.1, side * half, 6.7, 0, cap);
+      box(6, 2.2, 0.35, side * (half + 3.8), 1.1, 0, stone);
+    }
+    box(half * 2 + 3.2, 1.9, 0.9, 0, 7.8, 0, stone);
+    box(half * 2 + 3.8, 0.25, 1.4, 0, 8.85, 0, cap);
+    const canvas = document.createElement('canvas');
+    canvas.width = 2048; canvas.height = 256;
+    const pen = canvas.getContext('2d');
+    pen.fillStyle = '#23412f'; pen.fillRect(0, 0, 2048, 256);
+    pen.fillStyle = '#fdf6e6'; pen.textAlign = 'center'; pen.textBaseline = 'middle';
+    pen.font = '700 132px "Bricolage Grotesque Variable", sans-serif';
+    pen.fillText(name, 1024, 136, 1960);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+    const wide = Math.min(half * 2 + 2.4, 12.8);
+    for (const back of [0, 1]) {
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(wide, wide / 8), new THREE.MeshStandardMaterial({ map, emissive: '#fff', emissiveMap: map, emissiveIntensity: 0.25 }));
+      face.position.set(0, 7.8, back ? -0.47 : 0.47);
+      face.rotation.y = back * Math.PI;
+      group.add(face);
+    }
+  };
+  if (hasGate(id)) realGate(group, id, gate.width); else plain();
   // The stand is on the arriving side, to the right of the road.
   const sx = gate.width / 2 + 0.4, sz = 6;
   box(2.7, 0.1, 0.8, sx, 1.02, sz, wood);
@@ -94,7 +99,7 @@ export function buildGate(gate, name) {
   });
   const cos = Math.cos(gate.look), sin = Math.sin(gate.look);
   const spot = (x, z) => ({ x: gate.x + x * cos + z * sin, y: gate.y + x * sin - z * cos });
-  return { group, stand: spot(sx, sz), start: spot(gate.width / 4, 24) };
+  return { group, stand: spot(sx, sz), start: spot(gate.width / 4, hasGate(id) ? 30 : 24) };
 }
 
 /** Shortest way along the mapped roads, or a straight line where they do not join. */
