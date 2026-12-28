@@ -13,7 +13,7 @@ import { homeOf, structure } from './structure.js';
 import { createWalker } from './walker.js';
 import { createCamera } from './camera.js';
 import { snaps } from './snaps.js';
-import { clock, createMedia } from './media.js';
+import { clock, createMedia, gatePhoto, photoUrl } from './media.js';
 import { createRecorder } from './recorder.js';
 import { account } from './account.js';
 import { createTimeline } from './timeline.js';
@@ -91,7 +91,7 @@ function draw(scene, camera, glow) {
 
 let map, walker, sections = [], hall = null, near = null, outside = null, institutions = [], service = '';
 let world = null, current = null, campuses = [], lens = '';
-let finds = null, tour = null, at3d = null, papers = [], results = [];
+let finds = null, tour = null, at3d = null, papers = [], results = [], gateView = null;
 let mode = 'loading', layer = '3d', camera = null, timeline = null, media = null, recorder = null;
 
 function setMode(next) {
@@ -328,7 +328,7 @@ async function enter(campus, at) {
   status(`Loading ${campus.label}`);
   let data, book;
   try {
-    [data, book, papers] = await Promise.all([loadWorld(campus.id), loadFinds(), welcomeAt(campus.id)]);
+    [data, book, papers, gateView] = await Promise.all([loadWorld(campus.id), loadFinds(), welcomeAt(campus.id), gatePhoto(campus.id)]);
   } catch {
     status('This campus did not load. Check the connection and try again.');
     return showMap(campus);
@@ -438,6 +438,8 @@ function showPanel(...nodes) {
 }
 function showWelcome() {
   showPanel(make('h1', { textContent: `Welcome to ${current.label}` }),
+    gateView && make('figure', { className: 'gate' }, make('img', { src: photoUrl(gateView), alt: `The gate of ${current.name}` }),
+      make('figcaption', {}, make('a', { href: gateView.page, target: '_blank', rel: 'noopener', textContent: `Photo: ${gateView.by}, ${gateView.licence}` }))),
     make('ul', { className: 'papers' }, ...papers.map(({ key, title, by, url }) => make('li', { className: key }, url
       ? make('a', { href: url, target: '_blank', rel: 'noopener' }, make('span', { textContent: title }), make('small', { textContent: by }))
       : make('div', {}, make('span', { textContent: title }), make('small', { textContent: 'No free copy found yet' }))))),

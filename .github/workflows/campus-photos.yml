@@ -1,16 +1,13 @@
 name: Campus photos
 
 # Collects openly licensed campus photos into campus/public/data/media.
+# Run by hand on a branch: someone must look at new photos before they go live.
 on:
   workflow_dispatch:
     inputs:
       campuses:
         description: Wikidata ids; blank for every campus
         default: ''
-  push:
-    branches: [cooperate-campus-ng]
-    paths:
-      - campus/scripts/collect_photos.py
 
 permissions:
   contents: write

@@ -15,6 +15,10 @@ const load = (path, none) => (files[path] ??= fetch(new URL(`data/media/${path}`
   .then((response) => { if (!response.ok) throw new Error(response.status); return response.json(); })
   .catch(() => { delete files[path]; return none; }));
 
+/** A real photo of the campus's main gate, where one is openly licensed. */
+export const gatePhoto = async (campus) => (await load('photos.json', { rows: {} })).rows[campus]?.find((photo) => photo.gate) ?? null;
+export const photoUrl = (photo) => new URL(`data/media/${photo.file}`, document.baseURI).href;
+
 export function createMedia({ node, make, fill, icon, notice, recorder, here, shoot, visit }) {
   let tab = 'all', page = 'wall', turn = 0, shown = [], player = null;
   const button = (text, onclick, className = 'act', ...more) => make('button', { type: 'button', className, onclick }, text, ...more);
@@ -27,7 +31,7 @@ export function createMedia({ node, make, fill, icon, notice, recorder, here, sh
   const lessonCard = (row) => button('', () => go({ lesson: row }), 'tile lesson', make('b', { textContent: row.course }), make('span', { textContent: row.topic || 'Class recording' }),
     make('small', { textContent: `${when.format(row.time)} · ${row.seconds ? clock(row.seconds) : megabytes(row.bytes)}` }));
   const snapCard = (snap) => button('', () => go({ snap }), 'tile', make('img', { src: link(snap.blob), alt: '' }), make('span', { textContent: snap.place || 'Snap' }));
-  const photoCard = (photo) => button('', () => go({ photo }), 'tile', make('img', { src: new URL(`data/media/${photo.file}`, document.baseURI).href, width: photo.w, height: photo.h, loading: 'lazy', alt: photo.title }), make('small', { textContent: `Photo: ${photo.by}` }));
+  const photoCard = (photo) => button('', () => go({ photo }), 'tile', make('img', { src: photoUrl(photo), width: photo.w, height: photo.h, loading: 'lazy', alt: photo.title }), make('small', { textContent: `Photo: ${photo.by}` }));
   const lectureCard = (row) => make('a', { className: 'tile lecture', href: row.url, target: '_blank', rel: 'noopener' }, make('b', { textContent: row.title }), make('span', { textContent: row.what }), make('small', { textContent: row.by }));
 
   async function wall({ campus }) {
@@ -135,7 +139,7 @@ export function createMedia({ node, make, fill, icon, notice, recorder, here, sh
     return [back(), make('img', { className: 'whole', src: link(snap.blob), alt: '' }), make('h1', { textContent: snap.place || 'Snap' }), note(when.format(snap.time)),
       make('div', { className: 'does' }, place && visit ? button('See in 3D', () => visit(place), 'act', icon('go')) : null, remover('Delete', () => snaps.remove(snap.id)))];
   };
-  const photoPage = (photo) => [back(), make('img', { className: 'whole', src: new URL(`data/media/${photo.file}`, document.baseURI).href, alt: photo.title }), make('h1', { textContent: photo.title }),
+  const photoPage = (photo) => [back(), make('img', { className: 'whole', src: photoUrl(photo), alt: photo.title }), make('h1', { textContent: photo.title }),
     make('p', { className: 'note' }, `Photo: ${photo.by}, `, photo.terms ? out(photo.licence, photo.terms) : photo.licence, ', resized. ', out('Wikimedia Commons', photo.page))];
 
   async function draw() {

@@ -9,7 +9,8 @@ CC BY-SA files are kept, each with its author, licence and page.
     python3 campus/scripts/collect_photos.py            every campus
     python3 campus/scripts/collect_photos.py Q1169487   only these
 
-Writes campus/public/data/media/<id>-<n>.jpg and photos.json.
+Writes campus/public/data/media/<id>-<n>.jpg and photos.json. Look at new photos
+after a run: photo_choices.json lists files to skip and those that show the main gate.
 """
 import datetime
 import html
@@ -28,6 +29,7 @@ from PIL import Image, ImageOps
 DATA = Path(__file__).resolve().parent.parent / "public" / "data"
 OUT = DATA / "media"
 EACH = 4
+CHOICES = json.loads((Path(__file__).resolve().parent / "photo_choices.json").read_text(encoding="utf-8"))
 WIDTH = 720
 AGENT = {"User-Agent": "OpenPhotoCollector/1.0 (weekly static build; python-urllib)"}
 FREE = re.compile(r"^(cc0|public domain|pd\b|cc by(-sa)? \d)", re.I)
@@ -92,6 +94,10 @@ def details(titles):
     return out
 
 
+def file_of(page):
+    return page.split("File:")[-1]
+
+
 def main():
     directory = json.loads((DATA / "campuses.json").read_text(encoding="utf-8"))
     campuses = [dict(zip(directory["fields"], row)) for row in directory["rows"]]
@@ -114,7 +120,7 @@ def main():
             if not info or not FREE.match(licence) or not maker or info["width"] < 700 or not 0.55 < info["width"] / info["height"] < 2.6:
                 continue
             # A walk by one photographer gives many near copies: two each at most.
-            if makers.get(maker, 0) >= 2:
+            if file_of(info["descriptionurl"]) in CHOICES["skip"] or makers.get(maker, 0) >= 2:
                 continue
             picture = ImageOps.exif_transpose(Image.open(io.BytesIO(read(info["thumburl"])))).convert("RGB")
             picture.thumbnail((WIDTH, WIDTH))
@@ -123,7 +129,8 @@ def main():
             makers[maker] = makers.get(maker, 0) + 1
             kept.append({"file": name, "w": picture.width, "h": picture.height,
                          "title": re.sub(r"\.jpe?g$", "", title[5:], flags=re.I).replace("_", " ")[:90],
-                         "by": maker, "licence": licence, "terms": meta.get("LicenseUrl", {}).get("value", ""), "page": info["descriptionurl"]})
+                         "by": maker, "licence": licence, "terms": meta.get("LicenseUrl", {}).get("value", ""), "page": info["descriptionurl"],
+                         **({"gate": True} if file_of(info["descriptionurl"]) in CHOICES["gate"] else {})})
             if len(kept) == EACH:
                 break
         for old in OUT.glob(f"{key}-*.jpg"):

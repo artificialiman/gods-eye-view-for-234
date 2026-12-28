@@ -223,7 +223,7 @@ body:not([data-layer='3d'])[data-view='world'] :is(#labels, .credit) { display: 
 .guide span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 40px; }
 .guide .act { flex: none; background: rgb(255 240 218 / 0.14); }
 .guide:has(#guide-go[hidden]) { padding-right: 16px; }
-@media (max-width: 760px) { #found { left: 12px; width: auto; top: auto; bottom: 12px; max-height: 58dvh; } .notice { top: calc(max(12px, env(safe-area-inset-top)) + 176px); } }
+@media (max-width: 760px) { #found { left: 12px; width: auto; top: auto; bottom: 12px; max-height: 64dvh; } .notice { top: calc(max(12px, env(safe-area-inset-top)) + 176px); } }
 body:has(#found:not([hidden])) #stick { display: none; }
 
 /* Media: the wall, class recordings and players */
@@ -261,3 +261,9 @@ body:has(#found:not([hidden])) #stick { display: none; }
 #media .tabs { overflow-x: auto; scrollbar-width: none; }
 #media .tabs button { flex: none; }
 @media (max-width: 420px) { #media .tabs button { padding: 0 11px; } #media .tabs { gap: 5px; } }
+#found { scrollbar-width: thin; }
+#found > * { flex: none; }
+.gate { flex: none; margin: 0; }
+.gate img { display: block; width: 100%; aspect-ratio: 5 / 2; object-fit: cover; border-radius: 12px; }
+.gate figcaption { margin-top: 3px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gate a { color: var(--soft); }

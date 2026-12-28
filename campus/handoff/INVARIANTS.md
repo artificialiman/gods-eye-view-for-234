@@ -71,7 +71,7 @@ Free limits, checked 27 December 2026:
 
 | # | Rule | Status |
 |---|---|---|
-| 27 | Everyone arrives at the school's main gate, where a past question, a brochure and the alumni magazine wait | Partial: every mapped school has the gate and the official brochure; 8 have past questions; no magazine found yet |
+| 27 | Everyone arrives at the school's main gate, where a past question, a brochure and the alumni magazine wait | Partial: every mapped school has the gate and the official brochure; 8 have past questions; no magazine found yet; 47 also show a real photo of the gate |
 | 28 | Nobody walks without a next stop: marks on the road lead to own faculty, halls with finds, then the sports ground | Done |
 | 29 | Finds are real and sourced; the same school hides them in the same halls on every device | Done |
 | 30 | Competition footage is shown only with its owner's licence; results are facts and carry a source | Done: no licence yet, so no footage |
@@ -85,4 +85,4 @@ Free limits, checked 27 December 2026:
 | 33 | Its main use is recording classes for late and far away students | Done on the student's own phone: record, replay, send the file. Live audio and shared playback need a relay and are not built |
 | 34 | A class is recorded only when the student confirms the lecturer allows it | Done |
 | 35 | Sound is saved every 5 seconds, so a dead battery loses seconds, not the class | Done |
-| 36 | Photos of campuses are openly licensed and always show author, licence and page | Done |
+| 36 | Photos of campuses are openly licensed and always show author, licence and page; each is looked at before it goes live | Done: 176 photos, 88 campuses |
