@@ -42,7 +42,7 @@ export function createMedia({ node, make, fill, icon, notice, recorder, here, sh
     };
     const empty = {
       classes: 'No classes yet. Record one, or add an audio file a course mate sent you.', snaps: 'No snaps yet.',
-      photos: `No openly licensed photo of ${campus.label} was found yet.`, lectures: 'Lectures did not load. Check the connection.',
+      photos: `No openly licensed photo of ${campus.label} is here yet.`, lectures: 'Lectures did not load. Check the connection.',
     };
     const rows = tab === 'all' ? Object.values(cards).flat() : cards[tab];
     return [
