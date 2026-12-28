@@ -19,6 +19,7 @@
     <button id="network" class="act network" type="button" data-band="" aria-label="Network speed: measuring"><svg><use href="#i-net" /></svg><span id="speed">…</span></button>
     <button id="open-places" class="act world-only in-3d" type="button">Places <svg><use href="#i-list" /></svg></button>
     <button id="reset" class="act world-only" type="button">Map <svg><use href="#i-back" /></svg></button>
+    <button id="taping" class="act taping world-only" type="button" hidden><i></i><span id="tape-time"></span></button>
     <a id="special" class="act map-only" hidden>Special access <svg><use href="#i-key" /></svg></a>
   </header>
 
@@ -39,12 +40,15 @@
   <nav id="layers" class="layers glass world-only" aria-label="View">
     <button type="button" value="3d"><svg><use href="#i-hex" /></svg>3D</button>
     <button type="button" value="timeline"><svg><use href="#i-time" /></svg>Timeline</button>
-    <button type="button" value="camera"><svg><use href="#i-cam" /></svg>Camera</button>
+    <button type="button" value="camera"><svg><use href="#i-media" /></svg>Media</button>
   </nav>
 
   <main id="timeline" class="timeline world-only" aria-label="Timeline"></main>
 
+  <main id="media" class="timeline world-only" aria-label="Media"></main>
+
   <section id="camera" class="camera world-only" aria-label="Camera" data-stage="wait">
+    <button id="unshoot" class="act back" type="button"><svg><use href="#i-go" /></svg>Media</button>
     <video id="lens-view" playsinline muted></video>
     <img id="still" alt="Your snapshot" />
     <p class="no-camera">The camera is off or not allowed here. Allow it in the browser, or choose a photo.</p>
@@ -77,6 +81,8 @@
       <symbol id="i-net" viewBox="0 0 24 24"><path d="M5 19v-3M10 19v-6M15 19V9M20 19V5" /></symbol>
       <symbol id="i-time" viewBox="0 0 24 24"><path d="M5 4v16M5 7h.01M10 5.500h9v4h-9zM10 14.500h9v4h-9z" /></symbol>
       <symbol id="i-cam" viewBox="0 0 24 24"><path d="M4 8h3.500L9 5.500h6L16.500 8H20v11H4z" /><circle cx="12" cy="13" r="3.300" /></symbol>
+      <symbol id="i-media" viewBox="0 0 24 24"><path d="M4 4h7v9H4zM14 4h6v5h-6zM4 16h7v4H4zM14 12h6v8h-6z" /></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><path d="M9 11V6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5.5 11a6.500 6.500 0 0 0 13 0M12 17.500V21" /></symbol>
       <symbol id="i-go" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6" /></symbol>
       <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></symbol>
     </g>

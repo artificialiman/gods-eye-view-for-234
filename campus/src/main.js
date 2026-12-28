@@ -13,6 +13,8 @@ import { homeOf, structure } from './structure.js';
 import { createWalker } from './walker.js';
 import { createCamera } from './camera.js';
 import { snaps } from './snaps.js';
+import { clock, createMedia } from './media.js';
+import { createRecorder } from './recorder.js';
 import { account } from './account.js';
 import { createTimeline } from './timeline.js';
 import { COURSES, LAYERS, layerFor, profile } from './profile.js';
@@ -90,7 +92,7 @@ function draw(scene, camera, glow) {
 let map, walker, sections = [], hall = null, near = null, outside = null, institutions = [], service = '';
 let world = null, current = null, campuses = [], lens = '';
 let finds = null, tour = null, at3d = null, papers = [], results = [];
-let mode = 'loading', layer = '3d', camera = null, timeline = null;
+let mode = 'loading', layer = '3d', camera = null, timeline = null, media = null, recorder = null;
 
 function setMode(next) {
   mode = next;
@@ -273,14 +275,25 @@ function join(campus) {
   if (!touch) course.focus({ preventScroll: true });
 }
 
-// ---- Layers: 3D, timeline, camera ----------------------------------------
+// ---- Layers: 3D, timeline, media ----------------------------------------
 function setLayer(next) {
   if (next === '3d' && !renderer) next = 'timeline';
   layer = next;
   document.body.dataset.layer = next;
   for (const button of $('layers').children) button.setAttribute('aria-pressed', String(button.value === next));
-  if (next === 'camera') { listSnapPlaces(); camera.start(); } else camera.stop();
+  shoot(false);
+  if (next === 'camera') media.draw(); else media.leave();
   if (next === 'timeline' && current) timeline.draw();
+}
+/** The viewfinder opens over the media wall, only when asked for. */
+function shoot(open) {
+  $('camera').hidden = !open;
+  if (open) { listSnapPlaces(); camera.start(); } else camera.stop();
+}
+function showTape() {
+  $('taping').hidden = !recorder.row;
+  $('taping').classList.toggle('paused', recorder.paused);
+  if (recorder.row) $('tape-time').textContent = clock(recorder.seconds);
 }
 function listSnapPlaces() {
   const from = at();
@@ -291,8 +304,8 @@ function listSnapPlaces() {
 async function keepSnap(blob) {
   const place = world.places[$('snap-place').value || -1];
   await snaps.add({ campus: current.id, time: Date.now(), place: place?.name ?? '', x: place?.x, y: place?.y, blob });
-  timeline.open('snapshots');
-  setLayer('timeline');
+  media.open('wall', 'snaps');
+  setLayer('camera');
 }
 // ---- Network ----------------------------------------------------------
 let noticeEnds;
@@ -347,6 +360,7 @@ async function enter(campus, at) {
   // Everyone arrives at the main gate, unless a link names an exact spot.
   $('found').hidden = true;
   if (!at) { walker.place(tour.begin.x, tour.begin.y, tour.begin.look); walker.look(0, -48); showWelcome(); }
+  media.open('wall');
   setLayer(at ? '3d' : layerFor(profile.get()));
 }
 function showMap(campus = null) {
@@ -590,13 +604,22 @@ async function start() {
   map = createMap(directory);
   walker = createWalker($('stick'));
   camera = createCamera({ $, status: notice, keep: keepSnap });
+  recorder = createRecorder({ notice, changed: () => { showTape(); if (layer === 'camera') media.draw(); } });
+  setInterval(() => { if (recorder.row) showTape(); }, 1000);
+  media = createMedia({
+    node: $('media'), make, fill, icon, notice, recorder, shoot: () => shoot(true),
+    here: () => ({ campus: current, places: world?.places ?? [] }),
+    visit: renderer && ((place) => { goTo(place); setLayer('3d'); }),
+  });
+  $('unshoot').addEventListener('click', () => shoot(false));
+  $('taping').addEventListener('click', () => { media.open('record'); setLayer('camera'); });
   timeline = createTimeline({
     node: $('timeline'), make, fill, icon, notice,
     here: () => ({ campus: current, places: world?.places ?? [], institutions, campuses }),
     edit: () => { const was = current; showMap(was); join(was); },
     visit: renderer && ((place) => { goTo(place); setLayer('3d'); }),
   });
-  for (const button of $('layers').children) button.addEventListener('click', () => { if (button.value !== layer) setLayer(button.value); });
+  for (const button of $('layers').children) button.addEventListener('click', () => { if (button.value !== layer || button.value === 'camera') { if (button.value === layer) media.open('wall'); setLayer(button.value); } });
   mapLabels = mapItems();
   for (const [key, owner] of Object.entries(OWNERS)) {
     const button = make('button', { type: 'button', value: key, onclick: () => setLens(key) }, dot(key), owner.name);
@@ -633,7 +656,7 @@ async function start() {
   requestAnimationFrame(frame);
   if (!renderer) {
     $('layers').querySelector('[value="3d"]').disabled = true;
-    notice('This browser cannot draw 3D. Timeline and camera still work.', 'fair');
+    notice('This browser cannot draw 3D. Timeline and Media still work.', 'fair');
   }
   if (import.meta.env.PROD && 'serviceWorker' in navigator)
     navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(({ active }) => active.postMessage({ save: [location.origin + location.pathname, ...performance.getEntriesByType('resource').map((entry) => entry.name)] })).catch(() => { /* works online only */ });

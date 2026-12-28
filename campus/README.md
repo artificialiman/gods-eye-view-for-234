@@ -20,6 +20,7 @@ Nigerian university campuses in 3D. The front page is the campus world; the map 
 | Bienvenue | `src/bienvenue/`; listings in `public/data/bienvenue/opportunities.json` |
 | Diplomax calls | `python3 campus/scripts/collect_diplomax.py <calls.json>` writes `public/data/bienvenue/diplomax.json` |
 | What waits at each main gate | `public/data/bienvenue/welcome.json`: past questions and alumni magazine by campus id |
+| Media wall | `public/data/media/`: `lectures.json` by hand; `photos.json` and photos by `scripts/collect_photos.py` (run the Campus photos workflow) |
 | Hidden finds, competition results | `public/data/bienvenue/finds.json`; `campuses` limits a find to some schools, `licence` names who allowed footage |
 | Rules | `handoff/INVARIANTS.md` |
 

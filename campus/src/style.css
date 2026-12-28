@@ -114,8 +114,8 @@ body:not([data-view='map']) .map-only, body:not([data-view='world']) .world-only
 a.enter { color: inherit; text-decoration: none; }
 @media (pointer: coarse) { .door kbd { display: none; } .door { bottom: 176px; } }
 
-/* Layers: 3D, timeline, camera */
-body:not([data-layer='3d']) .in-3d, body:not([data-layer='timeline']) #timeline, body:not([data-layer='camera']) #camera { display: none !important; }
+/* Layers: 3D, timeline, media */
+body:not([data-layer='3d']) .in-3d, body:not([data-layer='timeline']) #timeline, body:not([data-layer='camera']) :is(#camera, #media) { display: none !important; }
 body:not([data-layer='3d'])[data-view='world'] :is(#labels, .credit) { display: none; }
 .layers { position: fixed; z-index: 3; top: calc(max(12px, env(safe-area-inset-top)) + 62px); left: 50%; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px; border-radius: 16px; }
 .layers button { height: 40px; padding: 0 13px; border: 0; border-radius: 12px; background: none; display: flex; align-items: center; gap: 7px; font-weight: 600; cursor: pointer; }
@@ -225,3 +225,39 @@ body:not([data-layer='3d'])[data-view='world'] :is(#labels, .credit) { display: 
 .guide:has(#guide-go[hidden]) { padding-right: 16px; }
 @media (max-width: 760px) { #found { left: 12px; width: auto; top: auto; bottom: 12px; max-height: 58dvh; } .notice { top: calc(max(12px, env(safe-area-inset-top)) + 176px); } }
 body:has(#found:not([hidden])) #stick { display: none; }
+
+/* Media: the wall, class recordings and players */
+.adds { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; }
+.adds .enter, .timeline .does .enter { margin: 0; gap: 10px; height: 44px; }
+.adds .enter svg { transform: none; }
+.adds .act, .timeline .does .act { height: 44px; }
+.wall { columns: 2; column-gap: 10px; }
+@media (min-width: 620px) { .wall { columns: 3; } }
+.tile { display: flex; flex-direction: column; gap: 3px; width: 100%; margin: 0 0 10px; padding: 0 0 10px; border: 0; border-radius: 14px; overflow: hidden; break-inside: avoid; background: rgb(255 240 218 / 0.08); color: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.tile:hover { background: rgb(255 240 218 / 0.14); }
+.tile img { width: 100%; height: auto; display: block; margin-bottom: 5px; }
+.tile > :not(img) { padding: 0 12px; overflow-wrap: anywhere; }
+.tile small { color: var(--soft); font-size: 13px; }
+.lesson, .lecture { padding-top: 12px; }
+.lesson { background: #24634a; } .lesson:hover { background: #2b7357; } .lesson small { color: #d5eadf; }
+.lecture { background: #274f86; } .lecture:hover { background: #305d9b; } .lecture small { color: #d3e2f6; }
+#media h1 { margin-top: 14px; overflow-wrap: anywhere; } #media header h1 { margin-top: 0; }
+#media p { margin: 5px 0 0; }
+#media p a { color: inherit; }
+#media .join { display: grid; gap: 14px; margin-top: 18px; max-width: 420px; }
+.agree { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.agree input { width: 21px; height: 21px; margin: 0; accent-color: #f0b45c; }
+.back svg { transform: scaleX(-1) !important; order: -1; }
+.time { display: block; margin: 26px 0 12px; font-size: 64px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.meter { height: 10px; border-radius: 5px; overflow: hidden; background: rgb(255 240 218 / 0.12); }
+.meter i { display: block; height: 100%; background: #7fc79a; transform: scaleX(0); transform-origin: left; transition: transform 0.1s linear; }
+#media audio { display: block; width: 100%; margin: 20px 0 0; }
+.whole { display: block; width: 100%; max-height: 66dvh; object-fit: contain; margin-top: 14px; border-radius: 14px; background: #140c07; }
+#camera .back { position: absolute; z-index: 1; left: 12px; top: calc(max(12px, env(safe-area-inset-top)) + 122px); background: rgb(38 24 16 / 0.86); }
+.taping { font-variant-numeric: tabular-nums; }
+.taping i { width: 11px; height: 11px; border-radius: 50%; background: #ff5a4a; }
+.taping.paused i { border-radius: 2px; background: var(--soft); }
+@media (max-width: 760px) { body:has(#taping:not([hidden])) .network { display: none; } }
+#media .tabs { overflow-x: auto; scrollbar-width: none; }
+#media .tabs button { flex: none; }
+@media (max-width: 420px) { #media .tabs button { padding: 0 11px; } #media .tabs { gap: 5px; } }

@@ -1,0 +1,9 @@
+{
+  "checked": "2026-12-28",
+  "rows": [
+    {"title": "NOUN course videos", "what": "Accounting, chemistry, networks, banking and more. Some are previews.", "by": "National Open University of Nigeria", "url": "https://videos.nou.edu.ng/"},
+    {"title": "NOUN e-courseware", "what": "Course books by faculty and level, to read or download.", "by": "National Open University of Nigeria", "url": "https://nou.edu.ng/ecourseware/"},
+    {"title": "Open Yale Courses", "what": "Whole courses as audio, video and transcripts.", "by": "Yale University", "url": "https://oyc.yale.edu/"},
+    {"title": "MIT OpenCourseWare", "what": "Lecture notes, videos and exams from MIT classes.", "by": "Massachusetts Institute of Technology", "url": "https://ocw.mit.edu/"}
+  ]
+}

@@ -76,3 +76,13 @@ Free limits, checked 27 December 2026:
 | 29 | Finds are real and sourced; the same school hides them in the same halls on every device | Done |
 | 30 | Competition footage is shown only with its owner's licence; results are facts and carry a source | Done: no licence yet, so no footage |
 | 31 | The app says where it is not exact: estimated gates, generic building fronts | Done; real gates and fronts need photos |
+
+## Media
+
+| # | Rule | Status |
+|---|---|---|
+| 32 | The third layer opens on a wall of real media; adding a snap is one option on it | Done |
+| 33 | Its main use is recording classes for late and far away students | Done on the student's own phone: record, replay, send the file. Live audio and shared playback need a relay and are not built |
+| 34 | A class is recorded only when the student confirms the lecturer allows it | Done |
+| 35 | Sound is saved every 5 seconds, so a dead battery loses seconds, not the class | Done |
+| 36 | Photos of campuses are openly licensed and always show author, licence and page | Done |

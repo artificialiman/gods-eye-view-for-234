@@ -3,7 +3,7 @@
  * Kept on this device until accounts exist. `opens` is the layer to open on.
  */
 const KEY = 'cooperate-campus-ng:profile';
-export const LAYERS = { '3d': '3D', timeline: 'Timeline', camera: 'Camera' };
+export const LAYERS = { '3d': '3D', timeline: 'Timeline', camera: 'Media' };
 
 export const profile = {
   get() { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } },
